@@ -1,0 +1,38 @@
+name: Validate PrimeTalk
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - ".github/workflows/validate.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - ".github/workflows/validate.yml"
+
+jobs:
+  module-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extract and check the app module
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("index.html").read_text(encoding="utf-8")
+          start_tag = '<script type="module">'
+          start = source.find(start_tag)
+          if start < 0:
+              raise SystemExit("Module script not found")
+          start += len(start_tag)
+          end = source.find("</script>", start)
+          if end < 0:
+              raise SystemExit("Module script closing tag not found")
+          Path("/tmp/primetalk-module.mjs").write_text(source[start:end], encoding="utf-8")
+          PY
+          node --check /tmp/primetalk-module.mjs
