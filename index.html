@@ -2080,7 +2080,10 @@
 
     window.verifyAppPasscode = async function() {
       const pin = document.getElementById("passcode-input-box")?.value.trim() || "";
-      const expected = currentUserProfile?.passcode || localStorage.getItem("pt_v6_local_pin") || "";
+      let expected = currentUserProfile?.passcode || localStorage.getItem("pt_v6_local_pin") || "";
+      if (typeof expected === "string" && expected.startsWith("{")) {
+        try { expected = JSON.parse(expected); } catch (e) {}
+      }
       try {
         const valid = typeof expected === "object"
           ? await verifyPasscodeRecord(pin, expected)
@@ -2308,6 +2311,11 @@
       if (!email || !pass) throw new Error("Enter your email and password first.");
       return { email, pass };
     }
+
+    document.getElementById("auth-form")?.addEventListener("submit", e => {
+      e.preventDefault();
+      document.getElementById("email-login-btn")?.click();
+    });
 
     document.getElementById("email-login-btn")?.addEventListener("click", async () => {
       try {
