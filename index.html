@@ -4293,7 +4293,7 @@
         activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/candidates`), snap => {
           snap.forEach(c => {
             if (peerConnection?.remoteDescription) peerConnection.addIceCandidate(new RTCIceCandidate(c.val())).catch(() => {});
-          }));
+          });
         }));
       } catch (e) {
         showToast(`Call error: ${e.message}`, "error");

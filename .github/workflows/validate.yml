@@ -1,9 +1,9 @@
 name: Validate PrimeTalk
+# Re-run the module parser after startup syntax repair
 on:
   pull_request:
     paths:
-      - "index.html"
-      - ".github/workflows/validate.yml"
+      - "**"
   push:
     branches:
       - main
