@@ -2755,18 +2755,49 @@
     };
 
     window.signOutUser = async function() {
-      if (isDemoMode) {
-        isDemoMode = false;
-        currentUser = null;
-        currentUserProfile = null;
-        document.getElementById("auth-overlay")?.classList.remove("hidden");
-        updateSystemHealthBadge();
-        return;
+      const button = document.querySelector("#pane-profile .btn-danger");
+      if (button) {
+        if (button.dataset.signingOut === "1") return;
+        button.dataset.signingOut = "1";
+        button.disabled = true;
+        button.dataset.originalText = button.textContent.trim();
+        button.textContent = "Signing out…";
       }
-      if (currentUser) {
-        try { await set(ref(db, `status/${currentUser.uid}`), { state: "offline", lastChanged: serverTimestamp() }); } catch (e) {}
+      try {
+        if (isDemoMode) {
+          isDemoMode = false;
+          currentUser = null;
+          currentUserProfile = null;
+          clearSessionListeners();
+          document.getElementById("auth-overlay")?.classList.remove("hidden");
+          updateSystemHealthBadge();
+          showToast("Demo session ended.");
+          return;
+        }
+        const uid = currentUser?.uid || auth.currentUser?.uid;
+        if (!uid) {
+          document.getElementById("auth-overlay")?.classList.remove("hidden");
+          showToast("You are already signed out.", "info");
+          return;
+        }
+        // Presence is best-effort; never let a slow/offline database block Firebase Auth sign-out.
+        set(ref(db, `status/${uid}`), { state: "offline", lastChanged: serverTimestamp() }).catch(err => {
+          console.warn("PrimeTalk presence cleanup failed during sign-out:", err);
+        });
+        await signOut(auth);
+        // onAuthStateChanged clears the session and reveals the sign-in screen.
+        showToast("You have been signed out.");
+      } catch (err) {
+        console.error("PrimeTalk sign-out failed:", err);
+        showToast(`Could not sign out${err?.code ? ` (${err.code})` : ""}: ${err?.message || "Please check your connection and try again."}`, "error");
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.textContent = button.dataset.originalText || "Log Out";
+          delete button.dataset.originalText;
+          delete button.dataset.signingOut;
+        }
       }
-      signOut(auth).then(() => location.reload());
     };
 
     function renderUnifiedChatsList() {
@@ -4760,6 +4791,24 @@
     if ("serviceWorker" in navigator && window.isSecureContext) {
       navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {});
     }
+
+    // After boot, surface errors from inline button handlers and async actions.
+    // This makes failures diagnosable instead of leaving controls apparently unresponsive.
+    let lastActionErrorAt = 0;
+    function reportActionFailure(message) {
+      const now = Date.now();
+      if (now - lastActionErrorAt < 1800) return;
+      lastActionErrorAt = now;
+      try { showToast(`Action failed: ${String(message || "Please try again.")}`, "error"); } catch (toastError) {}
+    }
+    window.addEventListener("error", event => {
+      console.error("PrimeTalk runtime error:", event.error || event.message);
+      if (window.__ptAppBooted) reportActionFailure(event.message || "A button action encountered an error.");
+    });
+    window.addEventListener("unhandledrejection", event => {
+      console.error("PrimeTalk unhandled action rejection:", event.reason);
+      if (window.__ptAppBooted) reportActionFailure(event.reason?.message || event.reason || "A request could not be completed.");
+    });
 
     restoreAppearanceSettings();
     updateNetworkBanner();
