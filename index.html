@@ -2469,7 +2469,14 @@
             document.getElementById("profile-setup-modal")?.classList.remove("hidden");
           }
         } catch (err) {
-          showToast("Firebase sync issue — Demo Mode available on login screen.", "warn");
+          // Authentication can succeed while the profile read is blocked by RTDB rules
+          // or the database is unavailable. Keep the user informed instead of appearing
+          // to hang on the sign-in screen.
+          document.getElementById("auth-overlay")?.classList.remove("hidden");
+          document.getElementById("profile-setup-modal")?.classList.add("hidden");
+          const code = err?.code ? ` (${err.code})` : "";
+          console.error("PrimeTalk post-login profile sync failed:", err);
+          showToast(`Signed in, but PrimeTalk could not load your profile${code}. Check Realtime Database access/rules and connection.`, "error");
         }
       } else {
         clearSessionListeners();
@@ -2535,40 +2542,68 @@
 
     document.getElementById("profile-setup-form")?.addEventListener("submit", async e => {
       e.preventDefault();
+      const submitButton = e.currentTarget.querySelector('button[type="submit"]');
+      if (submitButton?.disabled) return;
       const name = document.getElementById("setup-name").value.trim();
       const username = document.getElementById("setup-username").value.trim().toLowerCase();
       const accountType = document.getElementById("setup-account-type").value;
       const fileInput = document.getElementById("setup-avatar-file");
-      let avatar = "";
 
-      if (fileInput.files.length > 0) {
-        avatar = await new Promise(res => {
-          const r = new FileReader();
-          r.onload = ev => res(ev.target.result);
-          r.readAsDataURL(fileInput.files[0]);
-        });
-        avatar = await compressImageDataUrl(avatar, 480, 0.72);
+      if (!currentUser) {
+        showToast("Your sign-in session is not ready. Please sign in again.", "error");
+        return;
+      }
+      if (!name || !username) {
+        showToast("Please enter your name and username.", "error");
+        return;
       }
 
-      const profile = {
-        uid: currentUser.uid,
-        email: currentUser.email,
-        name,
-        username,
-        accountType,
-        avatar,
-        bio: "Hey there! Using PrimeTalk Enterprise v6.3",
-        isVip: false,
-        vipLevel: 0,
-        vipExpiresAt: 0,
-        role: currentUser.email === "nazimkhan01123@gmail.com" ? "admin" : "user",
-        isProfileComplete: true,
-        createdAt: Date.now()
-      };
-      await set(ref(db, `users/${currentUser.uid}`), profile);
-      currentUserProfile = profile;
-      document.getElementById("profile-setup-modal")?.classList.add("hidden");
-      location.reload();
+      if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.dataset.originalText = submitButton.innerText;
+        submitButton.innerText = "Saving profile…";
+      }
+      try {
+        let avatar = "";
+        if (fileInput.files.length > 0) {
+          avatar = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = event => resolve(event.target.result);
+            reader.onerror = () => reject(new Error("Could not read the selected profile picture."));
+            reader.readAsDataURL(fileInput.files[0]);
+          });
+          avatar = await compressImageDataUrl(avatar, 480, 0.72);
+        }
+
+        const profile = {
+          uid: currentUser.uid,
+          email: currentUser.email,
+          name,
+          username,
+          accountType,
+          avatar,
+          bio: "Hey there! Using PrimeTalk Enterprise v6.3",
+          isVip: false,
+          vipLevel: 0,
+          vipExpiresAt: 0,
+          role: currentUser.email === "nazimkhan01123@gmail.com" ? "admin" : "user",
+          isProfileComplete: true,
+          createdAt: Date.now()
+        };
+        await set(ref(db, `users/${currentUser.uid}`), profile);
+        currentUserProfile = profile;
+        document.getElementById("profile-setup-modal")?.classList.add("hidden");
+        location.reload();
+      } catch (err) {
+        const code = err?.code ? ` (${err.code})` : "";
+        console.error("PrimeTalk profile setup failed:", err);
+        showToast(`Profile could not be saved${code}. Check Realtime Database rules, then try again.`, "error");
+      } finally {
+        if (submitButton) {
+          submitButton.disabled = false;
+          submitButton.innerText = submitButton.dataset.originalText || "Save & Enter";
+        }
+      }
     });
 
     window.updateProfileInfoText = async function() {
