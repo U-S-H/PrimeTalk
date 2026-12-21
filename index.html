@@ -2310,6 +2310,8 @@
     }
 
     async function getEmailAuthCredentials() {
+      const form = document.getElementById("auth-form");
+      if (form && !form.reportValidity()) throw new Error("Please complete the required fields and accept the terms.");
       const email = document.getElementById("auth-email").value.trim();
       const pass = document.getElementById("auth-password").value;
       if (!email || !pass) throw new Error("Enter your email and password first.");
