@@ -1092,6 +1092,118 @@
     }
   }
 
+
+    /* PrimeTalk premium visual system: refined navy, electric blue and clear navigation */
+    :root {
+      --bg-main: #0b1220;
+      --sidebar-bg: rgba(15, 23, 42, 0.96);
+      --chat-bg: #0b1220;
+      --card-bg: #151f32;
+      --primary: #60a5fa;
+      --primary-glow: rgba(59, 130, 246, .22);
+      --text-main: #eef4ff;
+      --text-muted: #9aaac2;
+      --msg-out: #174b78;
+      --msg-in: #1a263a;
+      --border-color: rgba(148, 163, 184, .16);
+      --accent-badge: #34d399;
+    }
+    [data-theme="light"] {
+      --bg-main: #f3f6fb;
+      --sidebar-bg: rgba(255,255,255,.97);
+      --chat-bg: #f3f6fb;
+      --card-bg: #ffffff;
+      --primary: #2563eb;
+      --primary-glow: rgba(37,99,235,.15);
+      --text-main: #172033;
+      --text-muted: #64748b;
+      --msg-out: #dbeafe;
+      --msg-in: #ffffff;
+      --border-color: rgba(30,41,59,.12);
+      --accent-badge: #059669;
+    }
+    body { letter-spacing: .005em; }
+    .app-container { background: var(--bg-main); }
+    .app-header, .chat-screen-header, .app-bottom-nav, .status-bar-container,
+    .chat-input-bar, .search-in-chat-bar {
+      background: var(--sidebar-bg) !important;
+      border-color: var(--border-color) !important;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .app-header { min-height: 60px; padding-inline: 16px; }
+    .app-title {
+      color: var(--text-main) !important;
+      text-shadow: none !important;
+      font-size: 1.08rem;
+      font-weight: 800;
+      letter-spacing: -.025em;
+    }
+    .app-title i, .app-title .fa, .app-title .fa-solid { color: var(--primary); }
+    .health-pill {
+      color: var(--accent-badge) !important;
+      background: rgba(52,211,153,.10) !important;
+      border-color: rgba(52,211,153,.22) !important;
+    }
+    .app-bottom-nav {
+      min-height: 68px;
+      height: auto;
+      padding: 7px 6px max(7px, env(safe-area-inset-bottom));
+      border-top: 1px solid var(--border-color);
+      box-shadow: 0 -10px 30px rgba(2,8,23,.12);
+    }
+    .nav-item {
+      min-width: 0;
+      min-height: 48px;
+      gap: 5px;
+      padding: 6px 3px;
+      color: var(--text-muted);
+      font-size: .69rem;
+      font-weight: 650;
+      opacity: 1;
+      visibility: visible;
+    }
+    .nav-item i { display: inline-block !important; visibility: visible !important; font-size: 1.18rem; }
+    .nav-item.active { color: var(--primary) !important; }
+    .nav-item.active i { filter: drop-shadow(0 2px 7px var(--primary-glow)); }
+    .chat-item, .settings-card, .setting-card, .feature-card, .admin-card, .profile-card {
+      border-color: var(--border-color) !important;
+    }
+    .chat-item { transition: background .18s ease, transform .18s ease; }
+    .chat-item:hover { background: rgba(96,165,250,.07) !important; }
+    .avatar { box-shadow: 0 3px 12px rgba(2,8,23,.18); }
+    .message { box-shadow: 0 3px 12px rgba(2,8,23,.10); }
+    .message.outgoing { background: var(--msg-out) !important; border-color: rgba(96,165,250,.18) !important; }
+    .message.incoming { background: var(--msg-in) !important; border-color: var(--border-color) !important; }
+    .input-field, .search-in-chat-bar input {
+      background: var(--card-bg) !important;
+      color: var(--text-main) !important;
+      border: 1px solid var(--border-color) !important;
+      border-radius: 14px;
+    }
+    .input-field:focus, .search-in-chat-bar input:focus {
+      border-color: var(--primary) !important;
+      box-shadow: 0 0 0 3px var(--primary-glow) !important;
+    }
+    .btn-primary, .install-pwa-btn, .jump-new-msg-btn {
+      background: linear-gradient(135deg, #2563eb, #3b82f6) !important;
+      color: #fff !important;
+      border: 1px solid rgba(255,255,255,.12) !important;
+      box-shadow: 0 6px 18px rgba(37,99,235,.20) !important;
+    }
+    .action-icon-btn, .header-action-btn { border-radius: 12px; }
+    .modal-content, .modal-box, .settings-card, .setting-card, .feature-card, .admin-card, .profile-card {
+      box-shadow: 0 18px 55px rgba(2,8,23,.20);
+    }
+    :focus-visible { outline: 2px solid var(--primary) !important; outline-offset: 3px; }
+    @media (max-width: 600px) {
+      .app-header { min-height: 58px; }
+      .app-bottom-nav { min-height: 70px; }
+      .nav-item { font-size: .65rem; }
+      .nav-item i { font-size: 1.15rem; }
+      .messages-box { padding: 14px; }
+    }
+
   </style>
 </head>
 <body>
