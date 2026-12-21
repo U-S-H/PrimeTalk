@@ -1733,6 +1733,13 @@
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
     const chatRoomListeners = new Set();
     const chatStateMap = new Map();
+    // Keep only the active chat screen subscriptions alive; Firebase returns an unsubscribe function.
+    let activeChatUnsubscribers = [];
+    let activeChatOpenToken = 0;
+    function clearActiveChatSubscriptions() {
+      activeChatUnsubscribers.forEach(unsubscribe => { try { unsubscribe(); } catch (e) {} });
+      activeChatUnsubscribers = [];
+    }
 
     const storedSpamWords = JSON.parse(localStorage.getItem("pt_v6_spam_words") || '["free crypto","spam promo"]');
     const storedSpamEnabled = localStorage.getItem("pt_v6_spam_enabled") !== "false";
@@ -2605,6 +2612,8 @@
     };
 
     window.openActiveChat = async function(id, name, isGroup) {
+      const openToken = ++activeChatOpenToken;
+      clearActiveChatSubscriptions();
       activeChatRoom = { id, name, isGroup };
       const uid = currentUser?.uid || "demo_user";
       const roomId = isGroup ? id : (uid < id ? `${uid}_${id}` : `${id}_${uid}`);
@@ -2632,10 +2641,11 @@
         try {
           const targetSnap = await get(ref(db, `users/${id}`));
           const targetData = targetSnap.exists() ? targetSnap.val() : {};
+          if (openToken !== activeChatOpenToken) return;
           const avHtml = targetData.avatar ? `<img src="${targetData.avatar}" />` : name.substring(0, 2).toUpperCase();
           document.getElementById("active-chat-avatar").innerHTML = `${avHtml}<div id="active-dot" class="online-dot offline-dot"></div>`;
           document.getElementById("active-chat-avatar-wrapper").className = `avatar-container ${targetData.vipFrame || ""}`;
-          onValue(ref(db, `status/${id}`), sSnap => {
+          activeChatUnsubscribers.push(onValue(ref(db, `status/${id}`), sSnap => {
             const st = sSnap.val();
             const statusEl = document.getElementById("active-chat-status");
             if (!statusEl) return;
@@ -2645,7 +2655,7 @@
               const tStr = st?.lastChanged ? new Date(st.lastChanged).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "recently";
               statusEl.innerText = `Last seen ${tStr}`;
             }
-          });
+          }));
         } catch (e) {}
       }
 
@@ -2679,14 +2689,14 @@
         return;
       }
 
-      onValue(ref(db, `typing/${roomId}`), snap => {
+      activeChatUnsubscribers.push(onValue(ref(db, `typing/${roomId}`), snap => {
         const typingBar = document.getElementById("typing-indicator-bar");
         const tData = snap.val() || {};
         const activeTyping = Object.keys(tData).some(uId => uId !== currentUser?.uid && tData[uId]);
         if (typingBar) typingBar.style.display = activeTyping ? "block" : "none";
-      });
+      }));
 
-      onValue(ref(db, `pinned_message/${roomId}`), snap => {
+      activeChatUnsubscribers.push(onValue(ref(db, `pinned_message/${roomId}`), snap => {
         const banner = document.getElementById("pinned-msg-banner");
         if (snap.exists()) {
           banner?.classList.remove("hidden");
@@ -2694,11 +2704,11 @@
         } else {
           banner?.classList.add("hidden");
         }
-      });
+      }));
 
-      onValue(ref(db, msgEndpoint), snapshot => {
+      activeChatUnsubscribers.push(onValue(ref(db, msgEndpoint), snapshot => {
         renderMessagesCollection(roomId, msgEndpoint, snapshot.val() || {}, isGroup, name, userScrolledUp);
-      });
+      }));
     };
 
     function renderMessagesCollection(roomId, msgEndpoint, data, isGroup, chatName, userScrolledUp) {
@@ -2856,7 +2866,11 @@
       document.getElementById("jump-to-latest-btn")?.classList.add("hidden");
     };
 
-    window.closeActiveChat = () => document.getElementById("chat-screen-pane")?.classList.add("hidden");
+    window.closeActiveChat = () => {
+      activeChatOpenToken++;
+      clearActiveChatSubscriptions();
+      document.getElementById("chat-screen-pane")?.classList.add("hidden");
+    };
 
     window.handleTypingInput = function() {
       const val = document.getElementById("message-input")?.value || "";
