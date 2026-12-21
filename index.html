@@ -1828,6 +1828,41 @@
     </div>
   </div>
 
+  <script>
+    // Report module/startup failures visibly instead of leaving an apparently dead UI.
+    (function () {
+      let shown = false;
+      function reportStartupFailure(message) {
+        if (shown || window.__ptAppBooted) return;
+        shown = true;
+        const panel = document.createElement("div");
+        panel.id = "pt-startup-error";
+        panel.setAttribute("role", "alert");
+        panel.style.cssText = "position:fixed;z-index:2147483647;inset:12px 12px auto;padding:14px 16px;border:1px solid #fb7185;border-radius:12px;background:#190d18;color:#fff;font:14px/1.5 system-ui,sans-serif;box-shadow:0 8px 32px #0008";
+        const title = document.createElement("strong");
+        title.textContent = "PrimeTalk could not finish starting.";
+        const detail = document.createElement("div");
+        detail.style.cssText = "margin:6px 0 10px;color:#fecdd3;overflow-wrap:anywhere";
+        detail.textContent = String(message || "A required app script or service failed to load.");
+        const reload = document.createElement("button");
+        reload.type = "button";
+        reload.textContent = "Reload app";
+        reload.style.cssText = "padding:8px 12px;border:0;border-radius:8px;background:#fb7185;color:#190d18;font-weight:700";
+        reload.addEventListener("click", function () { window.location.reload(); });
+        panel.append(title, detail, reload);
+        (document.body || document.documentElement).appendChild(panel);
+      }
+      window.addEventListener("error", function (event) {
+        if (!window.__ptAppBooted) reportStartupFailure(event.message || "A required script failed to load.");
+      });
+      window.addEventListener("unhandledrejection", function (event) {
+        if (!window.__ptAppBooted) {
+          const reason = event.reason;
+          reportStartupFailure(reason && reason.message ? reason.message : String(reason || "Startup request failed."));
+        }
+      });
+    })();
+  </script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
@@ -1915,10 +1950,32 @@
       chatStateMap.clear();
     }
 
-    const storedSpamWords = JSON.parse(localStorage.getItem("pt_v6_spam_words") || '["free crypto","spam promo"]');
-    const storedSpamEnabled = localStorage.getItem("pt_v6_spam_enabled") !== "false";
-    const storedScheduled = JSON.parse(localStorage.getItem("pt_v6_scheduled") || "[]");
-    const storedSessions = JSON.parse(localStorage.getItem("pt_v6_sessions") || "[]");
+    // Treat browser storage as untrusted input: corrupt or blocked storage must never
+    // prevent the entire app module (and therefore every click handler) from starting.
+    function readStoredJSON(key, fallback, isValid = () => true) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw === null) return fallback;
+        const value = JSON.parse(raw);
+        return isValid(value) ? value : fallback;
+      } catch (error) {
+        return fallback;
+      }
+    }
+
+    function readStoredString(key, fallback = null) {
+      try {
+        const value = localStorage.getItem(key);
+        return value === null ? fallback : value;
+      } catch (error) {
+        return fallback;
+      }
+    }
+
+    const storedSpamWords = readStoredJSON("pt_v6_spam_words", ["free crypto", "spam promo"], Array.isArray);
+    const storedSpamEnabled = readStoredString("pt_v6_spam_enabled", "true") !== "false";
+    const storedScheduled = readStoredJSON("pt_v6_scheduled", [], Array.isArray);
+    const storedSessions = readStoredJSON("pt_v6_sessions", [], Array.isArray);
 
     const demoStore = {
       users: {
@@ -4717,6 +4774,7 @@
     updateNetworkBanner();
     renderSpamKeywords();
     renderAuditLogsBox();
+    window.__ptAppBooted = true;
   </script>
 </body>
 </html>
