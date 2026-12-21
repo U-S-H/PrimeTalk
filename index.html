@@ -4281,7 +4281,10 @@
         const calls = snap.val();
         if (!calls) return;
         Object.entries(calls).forEach(([callId, call]) => {
-          if (call.callerUid === currentUser.uid && call.callId === activeCallId && call.status === "ended") endWebRTCCall(false);
+          if (callId === activeCallId && call.callerUid === currentUser.uid && (call.status === "ended" || call.status === "rejected")) {
+            showToast(call.status === "rejected" ? "Call declined." : "Call ended.", "info");
+            endWebRTCCall(false);
+          }
           if (call.receiverUid === currentUser.uid && call.status === "ringing") {
             incomingCallData = { callId, ...call };
             document.getElementById("incoming-caller-title").innerText = `${call.callerName} is calling (${call.callType})...`;
@@ -4340,7 +4343,7 @@
 
     window.rejectIncomingCall = async function() {
       closeModal("incoming-call-modal");
-      if (incomingCallData && !isDemoMode) await remove(ref(db, `calls/${incomingCallData.callId}`));
+      if (incomingCallData && !isDemoMode) await update(ref(db, `calls/${incomingCallData.callId}`), { status: "rejected", endedAt: serverTimestamp() });
       incomingCallData = null;
     };
 
