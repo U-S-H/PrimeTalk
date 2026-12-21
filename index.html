@@ -4246,11 +4246,11 @@
           if (ev.candidate) push(ref(db, `calls/${callId}/callerCandidates`), ev.candidate.toJSON());
         };
         const offer = await peerConnection.createOffer();
-        await peerConnection.setLocalDescription(offer);
         await set(callRef, {
           callerUid: currentUser.uid, callerName: currentUserProfile.name, receiverUid: targetUid, callType,
           offer: { type: offer.type, sdp: offer.sdp }, status: "ringing"
         });
+        await peerConnection.setLocalDescription(offer);
         activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/answer`), snap => {
           const ans = snap.val();
           if (ans && peerConnection && !peerConnection.currentRemoteDescription) {
