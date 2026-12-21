@@ -2712,59 +2712,74 @@
 
     function loadChatsAndGroups() {
       if (!currentUser || isDemoMode) return;
-      listenAppValue(ref(db, `accepted_chats/${currentUser.uid}`), async snap => {
+      const sessionUid = currentUser.uid;
+      listenAppValue(ref(db, `accepted_chats/${sessionUid}`), async snap => {
         for (const k of Array.from(chatStateMap.keys())) {
           if (k.startsWith("dm_")) chatStateMap.delete(k);
         }
-        const data = snap.val() || {};
-        for (const c of Object.values(data)) {
-          const [pinSnap, archSnap, friendUserSnap] = await Promise.all([
-            get(ref(db, `pins/${currentUser.uid}/${c.uid}`)),
-            get(ref(db, `archives/${currentUser.uid}/${c.uid}`)),
-            get(ref(db, `users/${c.uid}`))
-          ]);
-          if (archSnap.exists()) continue;
-          const friendData = friendUserSnap.exists() ? friendUserSnap.val() : {};
-          const blueTick = friendData.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' : "";
-          const levelBadge = friendData.isVip ? ` <span class="vip-level-badge">LVL ${friendData.vipLevel || 1}</span>` : "";
-          const bizBadge = friendData.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "";
-          const roomId = currentUser.uid < c.uid ? `${currentUser.uid}_${c.uid}` : `${c.uid}_${currentUser.uid}`;
-          const mapKey = `dm_${c.uid}`;
-          const existing = chatStateMap.get(mapKey) || {};
-          chatStateMap.set(mapKey, {
-            ...existing,
-            id: c.uid,
-            name: c.name,
-            username: c.username || "user",
-            isGroup: false,
-            isPinned: pinSnap.exists(),
-            avatar: friendData.avatar || "",
-            vipFrame: friendData.vipFrame || "",
-            badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
-            isOnline: existing.isOnline || false,
-            hasDraft: Boolean(localStorage.getItem(`pt_draft_${roomId}`))
-          });
-          attachRoomPreviewListener(roomId, mapKey, "direct_messages");
-          listenAppValue(ref(db, `status/${c.uid}`), sSnap => {
-            const target = chatStateMap.get(mapKey);
-            if (target) {
-              target.isOnline = Boolean(sSnap.val() && sSnap.val().state === "online");
-              const dot = document.getElementById(`chat-dot-${c.uid}`);
-              if (dot) dot.classList.toggle("offline-dot", !target.isOnline);
-            }
-          });
+        const contacts = Object.values(snap.val() || {});
+        // Bound parallel reads to avoid a slow serial waterfall or a large request burst.
+        for (let i = 0; i < contacts.length; i += 8) {
+          const batch = contacts.slice(i, i + 8);
+          const results = await Promise.all(batch.map(async contact => {
+            const [pinSnap, archSnap, friendUserSnap] = await Promise.all([
+              get(ref(db, `pins/${sessionUid}/${contact.uid}`)),
+              get(ref(db, `archives/${sessionUid}/${contact.uid}`)),
+              get(ref(db, `users/${contact.uid}`))
+            ]);
+            return { contact, pinSnap, archSnap, friendUserSnap };
+          }));
+          if (currentUser?.uid !== sessionUid) return;
+          for (const { contact: c, pinSnap, archSnap, friendUserSnap } of results) {
+            if (archSnap.exists()) continue;
+            const friendData = friendUserSnap.exists() ? friendUserSnap.val() : {};
+            const blueTick = friendData.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' : "";
+            const levelBadge = friendData.isVip ? ` <span class="vip-level-badge">LVL ${friendData.vipLevel || 1}</span>` : "";
+            const bizBadge = friendData.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "";
+            const roomId = sessionUid < c.uid ? `${sessionUid}_${c.uid}` : `${c.uid}_${sessionUid}`;
+            const mapKey = `dm_${c.uid}`;
+            const existing = chatStateMap.get(mapKey) || {};
+            chatStateMap.set(mapKey, {
+              ...existing,
+              id: c.uid,
+              name: c.name,
+              username: c.username || "user",
+              isGroup: false,
+              isPinned: pinSnap.exists(),
+              avatar: friendData.avatar || "",
+              vipFrame: friendData.vipFrame || "",
+              badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
+              isOnline: existing.isOnline || false,
+              hasDraft: Boolean(localStorage.getItem(`pt_draft_${roomId}`))
+            });
+            attachRoomPreviewListener(roomId, mapKey, "direct_messages");
+            listenAppValue(ref(db, `status/${c.uid}`), sSnap => {
+              const target = chatStateMap.get(mapKey);
+              if (target) {
+                target.isOnline = Boolean(sSnap.val() && sSnap.val().state === "online");
+                const dot = document.getElementById(`chat-dot-${c.uid}`);
+                if (dot) dot.classList.toggle("offline-dot", !target.isOnline);
+              }
+            });
+          }
         }
-        renderUnifiedChatsList();
+        if (currentUser?.uid === sessionUid) renderUnifiedChatsList();
       });
 
       listenAppValue(ref(db, "groups"), async snap => {
         for (const k of Array.from(chatStateMap.keys())) {
           if (k.startsWith("grp_")) chatStateMap.delete(k);
         }
-        const data = snap.val() || {};
-        for (const g of Object.values(data)) {
-          const mSnap = await get(ref(db, `group_members/${g.id}/${currentUser.uid}`));
-          if (mSnap.exists()) {
+        const groups = Object.values(snap.val() || {});
+        for (let i = 0; i < groups.length; i += 8) {
+          const batch = groups.slice(i, i + 8);
+          const results = await Promise.all(batch.map(async group => ({
+            group,
+            memberSnap: await get(ref(db, `group_members/${group.id}/${sessionUid}`))
+          })));
+          if (currentUser?.uid !== sessionUid) return;
+          for (const { group: g, memberSnap } of results) {
+            if (!memberSnap.exists()) continue;
             const mapKey = `grp_${g.id}`;
             const existing = chatStateMap.get(mapKey) || {};
             chatStateMap.set(mapKey, {
@@ -2780,7 +2795,7 @@
             attachRoomPreviewListener(g.id, mapKey, "group_messages");
           }
         }
-        renderUnifiedChatsList();
+        if (currentUser?.uid === sessionUid) renderUnifiedChatsList();
       });
     }
 
