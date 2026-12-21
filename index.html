@@ -3811,9 +3811,25 @@
       grid.innerHTML = items.length ? items.join("") : `<div class="empty-state-box" style="grid-column:span 2;">No ${escapeHTML(category)} stored in vault yet.</div>`;
     };
 
-    document.getElementById("user-search-form")?.addEventListener("submit", event => {
+    const userSearchForm = document.getElementById("user-search-form");
+    const userSearchInput = document.getElementById("search-input-box");
+    let userSearchDebounce = null;
+    userSearchForm?.addEventListener("submit", event => {
       event.preventDefault();
-      window.searchUsersDatabase(document.getElementById("search-input-box")?.value || "");
+      if (userSearchDebounce) clearTimeout(userSearchDebounce);
+      window.searchUsersDatabase(userSearchInput?.value || "");
+    });
+    // Live discovery: even a single character/digit filters the registered-user list.
+    userSearchInput?.addEventListener("input", () => {
+      if (userSearchDebounce) clearTimeout(userSearchDebounce);
+      const query = userSearchInput.value || "";
+      if (!query.trim()) {
+        window.searchUsersDatabase("");
+        return;
+      }
+      userSearchDebounce = setTimeout(() => {
+        window.searchUsersDatabase(query);
+      }, 250);
     });
 
     function withDatabaseTimeout(promise, label, timeoutMs = 12000) {
@@ -3844,7 +3860,12 @@
         } else {
           if (!currentUser?.uid || !currentUserProfile) throw new Error("Please sign in and complete your profile before searching.");
           const snap = await withDatabaseTimeout(get(ref(db, "users")), "User search");
-          if (snap.exists()) snap.forEach(child => users.push({ uid: child.key, ...child.val() }));
+          if (snap.exists()) snap.forEach(child => {
+            const profile = child.val() || {};
+            // The Realtime Database key is the canonical auth UID; never let a
+            // stale/missing profile.uid field hide a real registered account.
+            users.push({ ...profile, uid: child.key });
+          });
         }
         if (token !== window.__ptUserSearchToken) return;
         const matches = users.filter(u => {
