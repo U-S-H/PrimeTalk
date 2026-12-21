@@ -1740,6 +1740,32 @@
       activeChatUnsubscribers.forEach(unsubscribe => { try { unsubscribe(); } catch (e) {} });
       activeChatUnsubscribers = [];
     }
+    const appValueListeners = new Map();
+    const activeCallUnsubscribers = [];
+    function listenAppValue(queryRef, callback) {
+      const key = queryRef.toString();
+      const existing = appValueListeners.get(key);
+      if (existing) { existing.callback = callback; return existing.unsubscribe; }
+      const entry = { callback, unsubscribe: null };
+      entry.unsubscribe = onValue(queryRef, snapshot => entry.callback(snapshot));
+      appValueListeners.set(key, entry);
+      return entry.unsubscribe;
+    }
+    function clearAppValueListeners() {
+      appValueListeners.forEach(entry => { try { entry.unsubscribe?.(); } catch (e) {} });
+      appValueListeners.clear();
+    }
+    function clearActiveCallSubscriptions() {
+      activeCallUnsubscribers.splice(0).forEach(unsubscribe => { try { unsubscribe(); } catch (e) {} });
+    }
+    function clearSessionListeners() {
+      clearAppValueListeners();
+      clearActiveChatSubscriptions();
+      clearActiveCallSubscriptions();
+      activeChatOpenToken++;
+      chatRoomListeners.clear();
+      chatStateMap.clear();
+    }
 
     const storedSpamWords = JSON.parse(localStorage.getItem("pt_v6_spam_words") || '["free crypto","spam promo"]');
     const storedSpamEnabled = localStorage.getItem("pt_v6_spam_enabled") !== "false";
@@ -2227,22 +2253,23 @@
 
     onAuthStateChanged(auth, async user => {
       if (isDemoMode) return;
+      if (currentUser?.uid !== user?.uid) clearSessionListeners();
       if (user) {
         currentUser = user;
         try {
-          onValue(ref(db, `bans/${user.uid}`), snap => {
+          listenAppValue(ref(db, `bans/${user.uid}`), snap => {
             if (snap.exists() && snap.val().banned) {
               showToast("Account suspended by administrator.", "error");
               signOut(auth);
             }
           });
-          onValue(ref(db, "global_announcement"), snap => {
+          listenAppValue(ref(db, "global_announcement"), snap => {
             if (snap.exists() && snap.val().text) {
               document.getElementById("broadcast-banner-text").innerText = snap.val().text;
               document.getElementById("global-broadcast-banner")?.classList.remove("hidden");
             }
           });
-          onValue(ref(db, "system_settings/maintenance"), snap => {
+          listenAppValue(ref(db, "system_settings/maintenance"), snap => {
             const data = snap.val();
             const isAdmin = currentUser?.email === "nazimkhan01123@gmail.com" || currentUserProfile?.role === "admin";
             const screen = document.getElementById("maintenance-screen");
@@ -2297,6 +2324,7 @@
           showToast("Firebase sync issue — Demo Mode available on login screen.", "warn");
         }
       } else {
+        clearSessionListeners();
         currentUser = null;
         currentUserProfile = null;
         document.getElementById("auth-overlay")?.classList.remove("hidden");
@@ -2308,7 +2336,7 @@
     function setupPresence() {
       if (!currentUser || isDemoMode) return;
       const myStatusRef = ref(db, `status/${currentUser.uid}`);
-      onValue(ref(db, ".info/connected"), snap => {
+      listenAppValue(ref(db, ".info/connected"), snap => {
         if (snap.val() === true) {
           set(myStatusRef, { state: "online", lastChanged: serverTimestamp() });
           onDisconnect(myStatusRef).set({ state: "offline", lastChanged: serverTimestamp() });
@@ -2502,7 +2530,7 @@
     function attachRoomPreviewListener(roomId, mapKey, endpoint) {
       if (chatRoomListeners.has(roomId) || isDemoMode) return;
       chatRoomListeners.add(roomId);
-      onValue(ref(db, `${endpoint}/${roomId}`), snap => {
+      listenAppValue(ref(db, `${endpoint}/${roomId}`), snap => {
         const cur = chatStateMap.get(mapKey);
         if (!cur) return;
         const val = snap.val();
@@ -2532,7 +2560,7 @@
 
     function loadChatsAndGroups() {
       if (!currentUser || isDemoMode) return;
-      onValue(ref(db, `accepted_chats/${currentUser.uid}`), async snap => {
+      listenAppValue(ref(db, `accepted_chats/${currentUser.uid}`), async snap => {
         for (const k of Array.from(chatStateMap.keys())) {
           if (k.startsWith("dm_")) chatStateMap.delete(k);
         }
@@ -2565,7 +2593,7 @@
             hasDraft: Boolean(localStorage.getItem(`pt_draft_${roomId}`))
           });
           attachRoomPreviewListener(roomId, mapKey, "direct_messages");
-          onValue(ref(db, `status/${c.uid}`), sSnap => {
+          listenAppValue(ref(db, `status/${c.uid}`), sSnap => {
             const target = chatStateMap.get(mapKey);
             if (target) {
               target.isOnline = Boolean(sSnap.val() && sSnap.val().state === "online");
@@ -2577,7 +2605,7 @@
         renderUnifiedChatsList();
       });
 
-      onValue(ref(db, "groups"), async snap => {
+      listenAppValue(ref(db, "groups"), async snap => {
         for (const k of Array.from(chatStateMap.keys())) {
           if (k.startsWith("grp_")) chatStateMap.delete(k);
         }
@@ -3507,7 +3535,7 @@
         if (container) container.innerHTML = '<div class="empty-state-box">No pending friend requests.</div>';
         return;
       }
-      onValue(ref(db, `friend_requests/${currentUser.uid}`), snap => {
+      listenAppValue(ref(db, `friend_requests/${currentUser.uid}`), snap => {
         const data = snap.val();
         container.innerHTML = "";
         if (data) {
@@ -3829,7 +3857,7 @@
     function loadStatusStories() {
       const bar = document.getElementById("status-stories-bar");
       if (!bar || !currentUser || isDemoMode) return;
-      onValue(ref(db, "statuses"), snap => {
+      listenAppValue(ref(db, "statuses"), snap => {
         bar.innerHTML = `
           <div class="status-item" onclick="openModal('create-status-modal')">
             <div class="avatar-container"><div class="avatar" style="background:var(--card-bg); border:1px dashed var(--primary);"><i class="fa-solid fa-plus"></i></div></div>
@@ -3877,7 +3905,7 @@
         container.innerHTML = '<div class="empty-state-box">No call logs yet. Use the phone/video button in any chat.</div>';
         return;
       }
-      onValue(ref(db, "call_logs"), snap => {
+      listenAppValue(ref(db, "call_logs"), snap => {
         const logs = snap.val();
         const items = [];
         if (logs) {
@@ -3958,17 +3986,17 @@
           callerUid: currentUser.uid, callerName: currentUserProfile.name, receiverUid: targetUid, callType,
           offer: { type: offer.type, sdp: offer.sdp }, status: "ringing"
         });
-        onValue(ref(db, `calls/${callId}/answer`), snap => {
+        activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/answer`), snap => {
           const ans = snap.val();
           if (ans && peerConnection && !peerConnection.currentRemoteDescription) {
             peerConnection.setRemoteDescription(new RTCSessionDescription(ans));
           }
-        });
-        onValue(ref(db, `calls/${callId}/candidates`), snap => {
+        }));
+        activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/candidates`), snap => {
           snap.forEach(c => {
             if (peerConnection?.remoteDescription) peerConnection.addIceCandidate(new RTCIceCandidate(c.val())).catch(() => {});
-          });
-        });
+          }));
+        }));
       } catch (e) {
         showToast(`Call error: ${e.message}`, "error");
         endWebRTCCall();
@@ -3977,7 +4005,7 @@
 
     function listenForWebRTCCalls() {
       if (!currentUser || isDemoMode) return;
-      onValue(ref(db, "calls"), snap => {
+      listenAppValue(ref(db, "calls"), snap => {
         const calls = snap.val();
         if (!calls) return;
         Object.entries(calls).forEach(([callId, call]) => {
@@ -4155,6 +4183,7 @@
 
     window.endWebRTCCall = function() {
       clearInterval(callQualityTimer);
+      clearActiveCallSubscriptions();
       isCallMuted = false;
       isCallCamOff = false;
       isScreenSharing = false;
@@ -4259,7 +4288,7 @@
       }
 
       if (!currentUser) return;
-      onValue(ref(db, "users"), snap => {
+      listenAppValue(ref(db, "users"), snap => {
         const users = snap.val() || {};
         statsBox.innerHTML = `👥 Registered Users: <strong>${Object.keys(users).length}</strong><br>🛡️ Spam Filter: <strong>${demoStore.spamEnabled ? "Active" : "Paused"}</strong><br>🟢 Status: <strong>Operational</strong>`;
         usersList.innerHTML = Object.keys(users).map(uId => {
