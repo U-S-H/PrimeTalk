@@ -2540,16 +2540,20 @@
           cur.lastTs = 0;
           cur.unread = 0;
         } else {
-          const msgs = Object.values(val).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-          const last = msgs[msgs.length - 1];
           const lastSeenKey = `pt_last_seen_${mapKey}`;
           const lastSeenTs = Number(localStorage.getItem(lastSeenKey) || 0);
           const isOpen = activeChatRoom && activeChatRoom.id === cur.id && !document.getElementById("chat-screen-pane")?.classList.contains("hidden");
+          let last = null;
+          let unreadCount = 0;
+          Object.values(val).forEach(message => {
+            if (!last || (message.timestamp || 0) >= (last.timestamp || 0)) last = message;
+            if (message.senderUid !== currentUser?.uid && (message.timestamp || 0) > lastSeenTs) unreadCount++;
+          });
           if (isOpen) {
             localStorage.setItem(lastSeenKey, String(Date.now()));
             cur.unread = 0;
           } else {
-            cur.unread = msgs.filter(m => m.senderUid !== currentUser?.uid && (m.timestamp || 0) > lastSeenTs).length;
+            cur.unread = unreadCount;
           }
           cur.lastText = last ? `${last.senderName ? last.senderName.split(" ")[0] + ": " : ""}${last.text || "Media"}` : "";
           cur.lastTs = last?.timestamp || 0;
