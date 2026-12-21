@@ -1628,10 +1628,11 @@
     </div>
 
     <div id="pane-search" class="pane-content hidden">
-      <div style="padding:12px 16px;">
-        <input type="text" id="search-input-box" placeholder="Search user by @username or name..." oninput="searchUsersDatabase(this.value)" style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--border-color); background:var(--sidebar-bg); color:var(--text-main); font-size:0.86rem; outline:none;" />
-      </div>
-      <div id="search-results-container" style="flex:1; overflow-y:auto;"></div>
+      <form id="user-search-form" style="padding:12px 16px; display:flex; gap:8px; align-items:center; border-bottom:1px solid var(--border-color);">
+        <input type="search" id="search-input-box" placeholder="Enter @username or name…" autocomplete="off" style="flex:1; min-width:0; padding:11px 12px; border-radius:12px; border:1px solid var(--border-color); background:var(--sidebar-bg); color:var(--text-main); font-size:16px; outline:none;" />
+        <button type="submit" id="user-search-submit" class="btn" style="white-space:nowrap; min-height:42px; padding:0 16px;"><i class="fa-solid fa-magnifying-glass"></i> Search</button>
+      </form>
+      <div id="search-results-container" style="flex:1; min-height:0; overflow-y:auto; padding:0 12px 12px;"></div>
     </div>
 
     <div id="pane-gallery" class="pane-content hidden" style="padding:16px;">
@@ -3297,7 +3298,8 @@
       if (text === "/mute") { input.value = ""; handleTypingInput(); showToast("Chat muted for 1 hour."); return; }
       if (text === "/help") { input.value = ""; handleTypingInput(); showToast("Commands: /clear, /call, /link, /removepin, /mute, /help"); return; }
 
-      sendMsgPayload({ text, type: "text" });
+      const delivered = await sendMsgPayload({ text, type: "text" });
+      if (!delivered) return;
       input.value = "";
       handleTypingInput();
       cancelReply();
@@ -3324,48 +3326,28 @@
       }
     };
 
-    function sendMsgPayload(payload) {
-      if (!activeChatRoom) return;
+    async function sendMsgPayload(payload) {
+      if (!activeChatRoom) { showToast("Open a chat before sending a message.", "error"); return false; }
+      const room = { ...activeChatRoom };
       const uid = currentUser?.uid || "demo_user";
-      const roomId = activeChatRoom.isGroup ? activeChatRoom.id : (uid < activeChatRoom.id ? `${uid}_${activeChatRoom.id}` : `${activeChatRoom.id}_${uid}`);
-      const endpoint = activeChatRoom.isGroup ? `group_messages/${roomId}` : `direct_messages/${roomId}`;
-
-      const msgObj = {
-        senderUid: uid,
-        senderName: currentUserProfile?.name || "User",
-        receiverUid: activeChatRoom.isGroup ? "" : activeChatRoom.id,
-        text: payload.text,
-        type: payload.type || "text",
-        mediaUrl: payload.mediaUrl || "",
-        fileName: payload.fileName || "",
-        isViewOnce: payload.isViewOnce || false,
-        viewed: false,
-        disappearingTimer: disappearingTimerSec,
-        replyTo: replyingToMsg || null,
-        pollOptions: payload.pollOptions || null,
-        pollVotes: payload.pollVotes || null,
-        timestamp: Date.now()
-      };
-
+      if (!isDemoMode && !currentUser?.uid) { showToast("Your session expired. Please sign in again.", "error"); return false; }
+      const roomId = room.isGroup ? room.id : (uid < room.id ? uid + "_" + room.id : room.id + "_" + uid);
+      const endpoint = room.isGroup ? "group_messages/" + roomId : "direct_messages/" + roomId;
+      const msgObj = { senderUid: uid, senderName: currentUserProfile?.name || "User", receiverUid: room.isGroup ? "" : room.id, text: payload.text || "", type: payload.type || "text", mediaUrl: payload.mediaUrl || "", fileName: payload.fileName || "", isViewOnce: payload.isViewOnce || false, viewed: false, disappearingTimer: disappearingTimerSec, replyTo: replyingToMsg || null, pollOptions: payload.pollOptions || null, pollVotes: payload.pollVotes || null, timestamp: Date.now() };
       if (isDemoMode) {
         demoStore.messages[roomId] = demoStore.messages[roomId] || {};
-        demoStore.messages[roomId][`m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`] = msgObj;
-        renderMessagesCollection(roomId, endpoint, demoStore.messages[roomId], activeChatRoom.isGroup, activeChatRoom.name, false);
-        const mapKey = `${activeChatRoom.isGroup ? "grp_" : "dm_"}${activeChatRoom.id}`;
-        if (chatStateMap.has(mapKey)) {
-          chatStateMap.get(mapKey).lastText = `${msgObj.senderName.split(" ")[0]}: ${msgObj.text}`;
-          chatStateMap.get(mapKey).lastTs = msgObj.timestamp;
-          renderUnifiedChatsList();
-        }
-        return;
+        demoStore.messages[roomId]["m_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)] = msgObj;
+        renderMessagesCollection(roomId, endpoint, demoStore.messages[roomId], room.isGroup, room.name, false);
+        const mapKey = (room.isGroup ? "grp_" : "dm_") + room.id;
+        if (chatStateMap.has(mapKey)) { chatStateMap.get(mapKey).lastText = msgObj.senderName.split(" ")[0] + ": " + msgObj.text; chatStateMap.get(mapKey).lastTs = msgObj.timestamp; renderUnifiedChatsList(); }
+        return true;
       }
-
-      const msgRef = push(ref(db, endpoint), { ...msgObj, timestamp: serverTimestamp() });
-      if (disappearingTimerSec > 0) {
-        setTimeout(() => remove(ref(db, `${endpoint}/${msgRef.key}`)), disappearingTimerSec * 1000);
-      }
+      try {
+        const msgRef = await withDatabaseTimeout(push(ref(db, endpoint), { ...msgObj, timestamp: serverTimestamp() }), "Message send");
+        if (disappearingTimerSec > 0) setTimeout(() => remove(ref(db, endpoint + "/" + msgRef.key)).catch(err => console.warn("Message expiry cleanup failed:", err)), disappearingTimerSec * 1000);
+        return true;
+      } catch (err) { console.error("PrimeTalk message send failed:", err); showToast("Message not sent: " + (err?.code || err?.message || "Check connection and database permissions."), "error"); return false; }
     }
-
     window.openThreadDrawer = function(roomId, msgKey, endpoint, senderName, text) {
       activeThreadRoomId = roomId;
       activeThreadMsgKey = msgKey;
@@ -3829,6 +3811,21 @@
       grid.innerHTML = items.length ? items.join("") : `<div class="empty-state-box" style="grid-column:span 2;">No ${escapeHTML(category)} stored in vault yet.</div>`;
     };
 
+    document.getElementById("user-search-form")?.addEventListener("submit", event => {
+      event.preventDefault();
+      window.searchUsersDatabase(document.getElementById("search-input-box")?.value || "");
+    });
+
+    function withDatabaseTimeout(promise, label, timeoutMs = 12000) {
+      let timer;
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(label + " timed out. Check your connection and Firebase Realtime Database access.")), timeoutMs);
+        })
+      ]).finally(() => clearTimeout(timer));
+    }
+
     window.__ptUserSearchToken = 0;
     window.searchUsersDatabase = async function(keyword) {
       const q = String(keyword || "").toLowerCase().trim().replace(/^@/, "");
@@ -3846,7 +3843,7 @@
           users = Object.values(demoStore.users || {});
         } else {
           if (!currentUser?.uid || !currentUserProfile) throw new Error("Please sign in and complete your profile before searching.");
-          const snap = await get(ref(db, "users"));
+          const snap = await withDatabaseTimeout(get(ref(db, "users")), "User search");
           if (snap.exists()) snap.forEach(child => users.push({ uid: child.key, ...child.val() }));
         }
         if (token !== window.__ptUserSearchToken) return;
