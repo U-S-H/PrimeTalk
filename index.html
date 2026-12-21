@@ -1928,6 +1928,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getFirestore, collection, getDocs, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBdthYAmw8h_buzaeijMzzoUkZI-fKnvBY",
@@ -1943,7 +1944,31 @@
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getDatabase(app);
+    const firestore = getFirestore(app);
     const googleProvider = new GoogleAuthProvider();
+
+    // Firestore is the searchable user directory; Realtime Database remains
+    // the source for live chat, presence, requests, groups, and calls.
+    async function syncUserDirectoryProfile(profile) {
+      if (!profile?.uid || isDemoMode) return;
+      try {
+        await setDoc(doc(firestore, "userProfiles", profile.uid), {
+          uid: profile.uid,
+          name: profile.name || "",
+          username: profile.username || "",
+          avatar: profile.avatar || "",
+          accountType: profile.accountType || "personal",
+          isVip: Boolean(profile.isVip),
+          vipLevel: Number(profile.vipLevel || 0),
+          vipFrame: profile.vipFrame || "",
+          updatedAt: Date.now()
+        }, { merge: true });
+      } catch (error) {
+        // Keep core sign-in/profile/chat flows available if Firestore is not
+        // enabled yet; search also has a Realtime Database fallback.
+        console.warn("PrimeTalk Firestore directory sync failed:", error);
+      }
+    }
 
     let currentUser = null;
     let currentUserProfile = null;
@@ -2711,6 +2736,7 @@
           createdAt: Date.now()
         };
         await set(ref(db, `users/${currentUser.uid}`), profile);
+        await syncUserDirectoryProfile(profile);
         currentUserProfile = profile;
         document.getElementById("profile-setup-modal")?.classList.add("hidden");
         location.reload();
@@ -2730,7 +2756,10 @@
       const name = document.getElementById("edit-profile-name")?.value.trim();
       if (!name || !currentUserProfile) return;
       currentUserProfile.name = name;
-      if (!isDemoMode) await update(ref(db, `users/${currentUser.uid}`), { name });
+      if (!isDemoMode) {
+        await update(ref(db, `users/${currentUser.uid}`), { name });
+        await syncUserDirectoryProfile(currentUserProfile);
+      }
       showToast("Profile name updated.");
     };
 
@@ -2742,7 +2771,10 @@
         const compressed = await compressImageDataUrl(ev.target.result, 500, 0.72);
         currentUserProfile.avatar = compressed;
         document.getElementById("profile-page-avatar").innerHTML = `<img src="${compressed}" />`;
-        if (!isDemoMode) await update(ref(db, `users/${currentUser.uid}`), { avatar: compressed });
+        if (!isDemoMode) {
+          await update(ref(db, `users/${currentUser.uid}`), { avatar: compressed });
+          await syncUserDirectoryProfile(currentUserProfile);
+        }
         showToast("Profile picture updated.");
       };
       reader.readAsDataURL(file);
@@ -3859,13 +3891,22 @@
           users = Object.values(demoStore.users || {});
         } else {
           if (!currentUser?.uid || !currentUserProfile) throw new Error("Please sign in and complete your profile before searching.");
-          const snap = await withDatabaseTimeout(get(ref(db, "users")), "User search");
+          // Read the dedicated Firestore directory first, then merge the
+          // existing RTDB profiles so accounts created before dual-database
+          // support remain discoverable during the transition.
+          try {
+            const directorySnap = await withDatabaseTimeout(getDocs(collection(firestore, "userProfiles")), "Firestore user search");
+            directorySnap.forEach(userDoc => users.push({ ...userDoc.data(), uid: userDoc.id }));
+          } catch (firestoreError) {
+            console.warn("Firestore user search unavailable; using RTDB directory:", firestoreError);
+          }
+          const snap = await withDatabaseTimeout(get(ref(db, "users")), "Realtime Database user search");
           if (snap.exists()) snap.forEach(child => {
             const profile = child.val() || {};
-            // The Realtime Database key is the canonical auth UID; never let a
-            // stale/missing profile.uid field hide a real registered account.
             users.push({ ...profile, uid: child.key });
           });
+          // De-duplicate mirrored accounts by canonical UID.
+          users = Array.from(new Map(users.map(user => [user.uid, user])).values());
         }
         if (token !== window.__ptUserSearchToken) return;
         const matches = users.filter(u => {
