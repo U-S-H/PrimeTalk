@@ -1204,6 +1204,66 @@
       .messages-box { padding: 14px; }
     }
 
+
+    /* Cross-device layout hardening: dynamic viewport, keyboard and nested scrolling */
+    html, body {
+      min-width: 320px;
+      height: 100%;
+      height: 100dvh;
+    }
+    .app-container {
+      min-width: 0;
+      min-height: 0;
+      height: 100%;
+      height: 100dvh;
+    }
+    .app-header, .pane-content, .chat-screen, .chat-screen-header,
+    .messages-box, .chat-input-bar, .thread-drawer-panel {
+      min-width: 0;
+    }
+    .pane-content, .chat-screen, .messages-box, .thread-drawer-panel {
+      min-height: 0;
+    }
+    .pane-content, .messages-box, .header-actions-scroll,
+    .status-bar-container, .thread-drawer-panel {
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    .messages-box {
+      flex: 1 1 auto;
+      touch-action: pan-y;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scrollbar-gutter: stable;
+    }
+    .chat-screen-header, .chat-input-bar { flex-shrink: 0; }
+    .chat-screen-header > *, .chat-input-bar > * { min-width: 0; }
+    @media (min-width: 900px) {
+      .app-container { min-height: 0; height: 100dvh; overflow: hidden; }
+      .pane-content { min-height: 0; overflow-x: hidden; }
+      .chat-screen, .chat-screen.hidden {
+        min-width: 0; min-height: 0; overflow: hidden;
+      }
+      .messages-box { min-height: 0; }
+    }
+    @media (max-width: 899px) {
+      .app-container { height: 100%; height: 100dvh; }
+      .chat-screen, .chat-screen.hidden {
+        height: 100%; height: 100dvh;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      .chat-screen-header {
+        padding-left: max(10px, env(safe-area-inset-left));
+        padding-right: max(10px, env(safe-area-inset-right));
+      }
+      .chat-input-bar { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+    }
+    @media (max-width: 600px) {
+      input, textarea, select, .input-field { font-size: 16px; }
+      .nav-item, button, .btn, .header-action-btn { touch-action: manipulation; }
+      .nav-item { -webkit-tap-highlight-color: transparent; }
+    }
+
   </style>
 </head>
 <body>
