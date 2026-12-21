@@ -2499,13 +2499,34 @@
       });
     }
 
-    async function getEmailAuthCredentials() {
-      const form = document.getElementById("auth-form");
-      if (form && !form.reportValidity()) throw new Error("Please complete the required fields and accept the terms.");
-      const email = document.getElementById("auth-email").value.trim();
-      const pass = document.getElementById("auth-password").value;
-      if (!email || !pass) throw new Error("Enter your email and password first.");
-      return { email, pass };
+    async function getEmailAuthCredentials(requireTerms = false) {
+      const emailInput = document.getElementById("auth-email");
+      const passwordInput = document.getElementById("auth-password");
+      if (!emailInput?.checkValidity()) {
+        emailInput?.reportValidity();
+        throw new Error("Please enter a valid email address.");
+      }
+      if (!passwordInput?.value) {
+        passwordInput?.reportValidity();
+        throw new Error("Please enter your password.");
+      }
+      if (requireTerms && !document.getElementById("terms-check")?.checked) {
+        throw new Error("Please accept the Terms & Privacy Policy to create an account.");
+      }
+      return { email: emailInput.value.trim(), pass: passwordInput.value };
+    }
+
+    function setAuthButtonBusy(button, busy, busyLabel) {
+      if (!button) return;
+      if (busy) {
+        button.dataset.originalLabel = button.textContent.trim();
+        button.disabled = true;
+        button.textContent = busyLabel;
+      } else {
+        button.disabled = false;
+        if (button.dataset.originalLabel) button.textContent = button.dataset.originalLabel;
+        delete button.dataset.originalLabel;
+      }
     }
 
     document.getElementById("auth-form")?.addEventListener("submit", e => {
@@ -2513,30 +2534,48 @@
       document.getElementById("email-login-btn")?.click();
     });
 
-    document.getElementById("email-login-btn")?.addEventListener("click", async () => {
+    document.getElementById("email-login-btn")?.addEventListener("click", async e => {
+      const button = e.currentTarget;
+      if (button.disabled) return;
+      setAuthButtonBusy(button, true, "Signing in…");
       try {
-        const { email, pass } = await getEmailAuthCredentials();
+        const { email, pass } = await getEmailAuthCredentials(false);
         await signInWithEmailAndPassword(auth, email, pass);
       } catch (err) {
-        showToast(`Login failed: ${err.message}`, "error");
+        console.error("PrimeTalk email login failed:", err);
+        showToast(`Login failed${err?.code ? ` (${err.code})` : ""}: ${err.message || "Please try again."}`, "error");
+      } finally {
+        setAuthButtonBusy(button, false);
       }
     });
 
-    document.getElementById("email-register-btn")?.addEventListener("click", async () => {
+    document.getElementById("email-register-btn")?.addEventListener("click", async e => {
+      const button = e.currentTarget;
+      if (button.disabled) return;
+      setAuthButtonBusy(button, true, "Creating account…");
       try {
-        const { email, pass } = await getEmailAuthCredentials();
+        const { email, pass } = await getEmailAuthCredentials(true);
         if (pass.length < 6) throw new Error("Password must be at least 6 characters.");
         await createUserWithEmailAndPassword(auth, email, pass);
       } catch (err) {
-        showToast(`Account creation failed: ${err.message}`, "error");
+        console.error("PrimeTalk account creation failed:", err);
+        showToast(`Sign-up failed${err?.code ? ` (${err.code})` : ""}: ${err.message || "Please try again."}`, "error");
+      } finally {
+        setAuthButtonBusy(button, false);
       }
     });
 
-    document.getElementById("google-login-btn")?.addEventListener("click", async () => {
+    document.getElementById("google-login-btn")?.addEventListener("click", async e => {
+      const button = e.currentTarget;
+      if (button.disabled) return;
+      setAuthButtonBusy(button, true, "Connecting to Google…");
       try {
         await signInWithPopup(auth, googleProvider);
-      } catch (e) {
-        showToast(`Google sign-in failed: ${e.message}`, "error");
+      } catch (err) {
+        console.error("PrimeTalk Google sign-in failed:", err);
+        showToast(`Google sign-in failed${err?.code ? ` (${err.code})` : ""}: ${err.message || "Please try again."}`, "error");
+      } finally {
+        setAuthButtonBusy(button, false);
       }
     });
 
