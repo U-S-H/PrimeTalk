@@ -1904,6 +1904,9 @@
     let localStream = null;
     let remoteStream = null;
     let incomingCallData = null;
+    let activeCallId = null;
+    let pendingRemoteCandidates = [];
+    let remoteCandidateKeys = new Set();
     let typingTimeout = null;
     let callQualityTimer = null;
     let isCallMuted = false;
@@ -4213,7 +4216,11 @@
       }
 
       const targetUid = activeChatRoom.id;
-      const callId = currentUser.uid < targetUid ? `${currentUser.uid}_${targetUid}` : `${targetUid}_${currentUser.uid}`;
+      const callRef = push(ref(db, "calls"));
+      const callId = callRef.key;
+      activeCallId = callId;
+      pendingRemoteCandidates = [];
+      remoteCandidateKeys = new Set();
       await push(ref(db, "call_logs"), {
         callerUid: currentUser.uid, callerName: currentUserProfile.name,
         receiverUid: targetUid, receiverName: activeChatRoom.name,
@@ -4236,23 +4243,30 @@
           }
         };
         peerConnection.onicecandidate = ev => {
-          if (ev.candidate) push(ref(db, `calls/${callId}/candidates`), ev.candidate.toJSON());
+          if (ev.candidate) push(ref(db, `calls/${callId}/callerCandidates`), ev.candidate.toJSON());
         };
         const offer = await peerConnection.createOffer();
-        await peerConnection.setLocalDescription(offer);
-        await set(ref(db, `calls/${callId}`), {
+        await set(callRef, {
           callerUid: currentUser.uid, callerName: currentUserProfile.name, receiverUid: targetUid, callType,
           offer: { type: offer.type, sdp: offer.sdp }, status: "ringing"
         });
+        await peerConnection.setLocalDescription(offer);
         activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/answer`), snap => {
           const ans = snap.val();
           if (ans && peerConnection && !peerConnection.currentRemoteDescription) {
-            peerConnection.setRemoteDescription(new RTCSessionDescription(ans));
+            peerConnection.setRemoteDescription(new RTCSessionDescription(ans)).then(async () => {
+              const queued = pendingRemoteCandidates.splice(0);
+              for (const candidate of queued) { try { await peerConnection.addIceCandidate(new RTCIceCandidate(candidate)); } catch (e) {} }
+            }).catch(e => showToast(`Call connection error: ${e.message}`, "error"));
           }
         }));
-        activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/candidates`), snap => {
+        activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/calleeCandidates`), snap => {
           snap.forEach(c => {
-            if (peerConnection?.remoteDescription) peerConnection.addIceCandidate(new RTCIceCandidate(c.val())).catch(() => {});
+            if (remoteCandidateKeys.has(c.key)) return;
+            remoteCandidateKeys.add(c.key);
+            const candidate = c.val();
+            if (peerConnection?.remoteDescription) peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+            else pendingRemoteCandidates.push(candidate);
           });
         }));
       } catch (e) {
@@ -4267,6 +4281,10 @@
         const calls = snap.val();
         if (!calls) return;
         Object.entries(calls).forEach(([callId, call]) => {
+          if (callId === activeCallId && call.callerUid === currentUser.uid && (call.status === "ended" || call.status === "rejected")) {
+            showToast(call.status === "rejected" ? "Call declined." : "Call ended.", "info");
+            endWebRTCCall(false);
+          }
           if (call.receiverUid === currentUser.uid && call.status === "ringing") {
             incomingCallData = { callId, ...call };
             document.getElementById("incoming-caller-title").innerText = `${call.callerName} is calling (${call.callType})...`;
@@ -4280,6 +4298,10 @@
       closeModal("incoming-call-modal");
       if (!incomingCallData) return;
       const { callId, callerName, callType, offer } = incomingCallData;
+      activeCallId = callId;
+      pendingRemoteCandidates = [];
+      remoteCandidateKeys = new Set();
+      incomingCallData = null;
       createCallUI(callType, callerName);
       try {
         localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: callType === "video" });
@@ -4288,12 +4310,28 @@
         localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
         peerConnection.ontrack = ev => {
           remoteStream = ev.streams[0];
-          if (callType === "video") document.getElementById("webrtc-remote-video").srcObject = remoteStream;
+          if (callType === "video") {
+            const remoteVideo = document.getElementById("webrtc-remote-video");
+            if (remoteVideo) remoteVideo.srcObject = remoteStream;
+          } else {
+            let aud = document.getElementById("webrtc-remote-audio");
+            if (!aud) { aud = document.createElement("audio"); aud.id = "webrtc-remote-audio"; aud.autoplay = true; document.body.appendChild(aud); }
+            aud.srcObject = remoteStream;
+          }
         };
         peerConnection.onicecandidate = ev => {
-          if (ev.candidate) push(ref(db, `calls/${callId}/candidates`), ev.candidate.toJSON());
+          if (ev.candidate) push(ref(db, `calls/${callId}/calleeCandidates`), ev.candidate.toJSON());
         };
         await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
+        activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/callerCandidates`), snap => {
+          snap.forEach(c => {
+            if (remoteCandidateKeys.has(c.key)) return;
+            remoteCandidateKeys.add(c.key);
+            const candidate = c.val();
+            if (peerConnection?.remoteDescription) peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+            else pendingRemoteCandidates.push(candidate);
+          });
+        }));
         const answer = await peerConnection.createAnswer();
         await peerConnection.setLocalDescription(answer);
         await update(ref(db, `calls/${callId}`), { answer: { type: answer.type, sdp: answer.sdp }, status: "connected" });
@@ -4305,7 +4343,7 @@
 
     window.rejectIncomingCall = async function() {
       closeModal("incoming-call-modal");
-      if (incomingCallData && !isDemoMode) await remove(ref(db, `calls/${incomingCallData.callId}`));
+      if (incomingCallData && !isDemoMode) await update(ref(db, `calls/${incomingCallData.callId}`), { status: "rejected", endedAt: serverTimestamp() });
       incomingCallData = null;
     };
 
@@ -4439,7 +4477,14 @@
       }
     };
 
-    window.endWebRTCCall = function() {
+    window.endWebRTCCall = function(notifyPeer = true) {
+      const endingCallId = activeCallId;
+      activeCallId = null;
+      if (notifyPeer && endingCallId && !isDemoMode && currentUser) {
+        update(ref(db, `calls/${endingCallId}`), { status: "ended", endedAt: serverTimestamp() }).catch(() => {});
+      }
+      pendingRemoteCandidates = [];
+      remoteCandidateKeys.clear();
       clearInterval(callQualityTimer);
       clearActiveCallSubscriptions();
       isCallMuted = false;
