@@ -3991,7 +3991,7 @@
           if (ans && peerConnection && !peerConnection.currentRemoteDescription) {
             peerConnection.setRemoteDescription(new RTCSessionDescription(ans));
           }
-        });
+        }));
         activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/candidates`), snap => {
           snap.forEach(c => {
             if (peerConnection?.remoteDescription) peerConnection.addIceCandidate(new RTCIceCandidate(c.val())).catch(() => {});
