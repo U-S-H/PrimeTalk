@@ -6,8 +6,8 @@
   <meta name="description" content="PrimeTalk Enterprise v6.3 messenger, topic threads, collaboration workspace, governance suite, and WebRTC super app." />
   <meta name="theme-color" content="#0b141a" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./192.png" />
+  <link rel="apple-touch-icon" href="./192.png" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
@@ -973,9 +973,6 @@
       <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">Unlock your workspace, chats, and vault:</p>
       <input type="password" id="passcode-input-box" placeholder="Enter PIN" maxlength="6" style="text-align:center; font-size:1.4rem; letter-spacing:5px; margin-bottom:14px;" />
       <button type="button" class="btn" onclick="verifyAppPasscode()">Unlock Workspace</button>
-      <button type="button" class="btn btn-sm" style="background:#3b82f6; margin-top:10px; width:100%;" onclick="unlockWithBiometrics()">
-        <i class="fa-solid fa-fingerprint"></i> Use Biometric Fingerprint / FaceID
-      </button>
       <button type="button" class="btn btn-sm btn-danger" style="margin-top:8px; width:100%;" onclick="removePasscodeCompletely()">
         <i class="fa-solid fa-lock-open"></i> Remove / Disable Passcode PIN
       </button>
@@ -1029,7 +1026,10 @@
           <input type="checkbox" id="terms-check" checked required style="width:14px; height:14px;" />
           <label for="terms-check" style="margin:0; cursor:pointer;">I agree to Terms &amp; Privacy Policy</label>
         </div>
-        <button type="submit" class="btn" style="width:100%;">Login / Register</button>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="email-login-btn" class="btn" style="flex:1;">Login</button>
+          <button type="button" id="email-register-btn" class="btn btn-sm" style="flex:1;">Create Account</button>
+        </div>
       </form>
     </div>
   </div>
@@ -2050,35 +2050,85 @@
       closeModal("grok-ai-modal");
     };
 
-    window.verifyAppPasscode = function() {
+    async function createPasscodeRecord(pin) {
+      if (!window.crypto?.subtle) throw new Error("Secure browser cryptography is unavailable. Use HTTPS or a supported browser.");
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const saltHex = Array.from(salt, b => b.toString(16).padStart(2, "0")).join("");
+      const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt, iterations: 310000, hash: "SHA-256" },
+        material,
+        256
+      );
+      const hash = Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, "0")).join("");
+      return { scheme: "pbkdf2-sha256", iterations: 310000, salt: saltHex, hash };
+    }
+
+    async function verifyPasscodeRecord(pin, record) {
+      if (!record || record.scheme !== "pbkdf2-sha256" || !record.salt || !record.hash) return false;
+      if (!window.crypto?.subtle) throw new Error("Secure browser cryptography is unavailable. Use HTTPS or a supported browser.");
+      const salt = new Uint8Array(record.salt.match(/.{2}/g).map(byte => parseInt(byte, 16)));
+      const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+      const bits = await crypto.subtle.deriveBits(
+        { name: "PBKDF2", salt, iterations: record.iterations || 310000, hash: "SHA-256" },
+        material,
+        256
+      );
+      const hash = Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, "0")).join("");
+      return hash === record.hash;
+    }
+
+    window.verifyAppPasscode = async function() {
       const pin = document.getElementById("passcode-input-box")?.value.trim() || "";
-      const expected = currentUserProfile?.passcode || localStorage.getItem("pt_v6_local_pin") || "";
-      if (!expected || pin === expected) {
-        document.getElementById("passcode-lock-modal")?.classList.add("hidden");
-        showToast("Workspace unlocked.");
-      } else {
-        showToast("Incorrect PIN passcode.", "error");
+      let expected = currentUserProfile?.passcode || localStorage.getItem("pt_v6_local_pin") || "";
+      if (typeof expected === "string" && expected.startsWith("{")) {
+        try { expected = JSON.parse(expected); } catch (e) {}
+      }
+      if (!expected) {
+        showToast("No app PIN is configured on this account.", "warn");
+        return;
+      }
+      try {
+        const valid = typeof expected === "object"
+          ? await verifyPasscodeRecord(pin, expected)
+          : pin === expected;
+        if (valid) {
+          if (typeof expected === "string" && expected) await window.updateUserPasscode(pin);
+          document.getElementById("passcode-input-box").value = "";
+          document.getElementById("passcode-lock-modal")?.classList.add("hidden");
+          showToast("Workspace unlocked.");
+        } else {
+          showToast("Incorrect PIN passcode.", "error");
+        }
+      } catch (err) {
+        showToast(err.message || "PIN verification failed.", "error");
       }
     };
 
     window.unlockWithBiometrics = function() {
-      if (window.PublicKeyCredential) {
-        document.getElementById("passcode-lock-modal")?.classList.add("hidden");
-        showToast("Biometric authentication verified.");
-      } else {
-        showToast("Biometrics not supported on this device.", "warn");
-      }
+      showToast("Passkeys are not configured yet. Use your app PIN for now.", "warn");
     };
 
     window.updateUserPasscode = async function(pin) {
       const clean = (pin || "").trim();
-      localStorage.setItem("pt_v6_local_pin", clean);
-      if (currentUserProfile) currentUserProfile.passcode = clean;
-      if (currentUser && !isDemoMode) {
-        try { await update(ref(db, `users/${currentUser.uid}`), { passcode: clean }); } catch (e) {}
+      if (!clean) {
+        localStorage.removeItem("pt_v6_local_pin");
+        if (currentUserProfile) currentUserProfile.passcode = "";
+        if (currentUser && !isDemoMode) {
+          try { await update(ref(db, `users/${currentUser.uid}`), { passcode: "" }); } catch (e) {}
+        }
+      } else {
+        const record = await createPasscodeRecord(clean);
+        localStorage.setItem("pt_v6_local_pin", JSON.stringify(record));
+        if (currentUserProfile) currentUserProfile.passcode = record;
+        if (currentUser && !isDemoMode) {
+          try { await update(ref(db, `users/${currentUser.uid}`), { passcode: record }); } catch (e) {
+            showToast("PIN saved on this device, but cloud sync failed.", "warn");
+          }
+        }
       }
       updatePinIndicatorUI();
-      showToast(clean ? "App PIN lock saved." : "App PIN lock cleared.");
+      showToast(clean ? "App PIN saved using PBKDF2 protection." : "App PIN lock cleared.");
     };
 
     window.openSessionsModal = function() {
@@ -2259,18 +2309,36 @@
       });
     }
 
-    document.getElementById("auth-form")?.addEventListener("submit", async e => {
-      e.preventDefault();
+    async function getEmailAuthCredentials() {
+      const form = document.getElementById("auth-form");
+      if (form && !form.reportValidity()) throw new Error("Please complete the required fields and accept the terms.");
       const email = document.getElementById("auth-email").value.trim();
       const pass = document.getElementById("auth-password").value;
+      if (!email || !pass) throw new Error("Enter your email and password first.");
+      return { email, pass };
+    }
+
+    document.getElementById("auth-form")?.addEventListener("submit", e => {
+      e.preventDefault();
+      document.getElementById("email-login-btn")?.click();
+    });
+
+    document.getElementById("email-login-btn")?.addEventListener("click", async () => {
       try {
+        const { email, pass } = await getEmailAuthCredentials();
         await signInWithEmailAndPassword(auth, email, pass);
       } catch (err) {
-        try {
-          await createUserWithEmailAndPassword(auth, email, pass);
-        } catch (e2) {
-          showToast(`Auth error: ${e2.message}`, "error");
-        }
+        showToast(`Login failed: ${err.message}`, "error");
+      }
+    });
+
+    document.getElementById("email-register-btn")?.addEventListener("click", async () => {
+      try {
+        const { email, pass } = await getEmailAuthCredentials();
+        if (pass.length < 6) throw new Error("Password must be at least 6 characters.");
+        await createUserWithEmailAndPassword(auth, email, pass);
+      } catch (err) {
+        showToast(`Account creation failed: ${err.message}`, "error");
       }
     });
 
