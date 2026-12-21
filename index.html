@@ -2084,6 +2084,10 @@
       if (typeof expected === "string" && expected.startsWith("{")) {
         try { expected = JSON.parse(expected); } catch (e) {}
       }
+      if (!expected) {
+        showToast("No app PIN is configured on this account.", "warn");
+        return;
+      }
       try {
         const valid = typeof expected === "object"
           ? await verifyPasscodeRecord(pin, expected)
