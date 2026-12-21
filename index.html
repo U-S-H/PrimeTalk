@@ -1237,89 +1237,6 @@
     </div>
   </div>
 
-  <!-- VIP Plans, Referrals & History Modal -->
-  <div id="vip-verify-modal" class="modal-overlay hidden">
-    <div class="modal-content">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <h3><i class="fa-solid fa-crown" style="color:var(--vip-gold);"></i> VIP Plans, Referrals &amp; History</h3>
-        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('vip-verify-modal')"></i>
-      </div>
-
-      <div id="vip-active-timer-box" class="hidden" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#000; padding:10px; border-radius:12px; margin-bottom:12px; font-weight:700; font-size:0.84rem; text-align:center;">
-        👑 VIP Active! Time Remaining: <span id="vip-countdown-timer">Loading...</span>
-      </div>
-
-      <div style="background:var(--sidebar-bg); padding:12px; border-radius:12px; margin-bottom:12px; border:1px solid var(--border-color); font-size:0.8rem;">
-        <strong>🔗 Referral Invite &amp; Target System</strong>
-        <p style="color:var(--text-muted); margin:4px 0;">Invite 5 friends for Free Level 1 VIP:</p>
-        <div style="display:flex; gap:6px; margin-bottom:8px;">
-          <input type="text" id="my-referral-link-input" readonly style="font-size:0.75rem; padding:6px;" value="Loading link..." />
-          <button type="button" class="btn btn-sm" onclick="copyReferralLink()">Copy</button>
-        </div>
-        <div style="font-size:0.75rem; color:var(--primary);">Total Invites: <strong id="referral-count-val">0</strong> / 5</div>
-        <button type="button" class="btn btn-sm" style="width:100%; margin-top:6px; background:#3b82f6;" onclick="claimFreeVipViaReferrals()">Claim Free VIP via Referrals</button>
-      </div>
-
-      <div style="background:var(--sidebar-bg); padding:10px; border-radius:12px; margin-bottom:12px; border:1px solid var(--border-color); font-size:0.8rem;">
-        <strong>⭐ Select VIP Plan</strong>
-        <div class="vip-plan-card" onclick="selectVipPlan('1 Month', 'PKR 150', 'Gold Frame')">
-          <div><strong>1 Month VIP (Level 1)</strong><div style="font-size:0.7rem; color:var(--text-muted);">Gold Frame + Blue Tick</div></div>
-          <div style="font-weight:700; color:var(--primary);">PKR 150</div>
-        </div>
-        <div class="vip-plan-card" onclick="selectVipPlan('6 Months', 'PKR 600', 'Diamond Frame')">
-          <div><strong>6 Months VIP (Level 2)</strong><div style="font-size:0.7rem; color:var(--text-muted);">Diamond Frame + Priority</div></div>
-          <div style="font-weight:700; color:var(--primary);">PKR 600</div>
-        </div>
-        <div class="vip-plan-card" onclick="selectVipPlan('1 Year', 'PKR 1000', 'Fire Frame')">
-          <div><strong>1 Year VIP (Level 3)</strong><div style="font-size:0.7rem; color:var(--text-muted);">Fire Frame + VIP Badge</div></div>
-          <div style="font-weight:700; color:var(--primary);">PKR 1000</div>
-        </div>
-        <div class="vip-plan-card" onclick="selectVipPlan('2 Years', 'PKR 1800', 'Elite Crown')">
-          <div><strong>2 Years Elite (Level 5)</strong><div style="font-size:0.7rem; color:var(--text-muted);">Crown Frame + All Perks</div></div>
-          <div style="font-weight:700; color:var(--primary);">PKR 1800</div>
-        </div>
-      </div>
-
-      <form id="vip-payment-form">
-        <div class="form-group"><label>Selected Plan</label><input type="text" id="selected-plan-input" readonly value="1 Month VIP (PKR 150) - Frame: Gold Frame" /></div>
-        <div class="form-group">
-          <label>Payment Method</label>
-          <select id="vip-method-select">
-            <option value="Easypaisa">Easypaisa</option>
-            <option value="JazzCash">JazzCash</option>
-            <option value="SadaPay">SadaPay</option>
-          </select>
-        </div>
-        <div class="form-group"><label>Sender Account Number</label><input type="text" id="vip-sender-acc" required placeholder="03XXXXXXXXX" /></div>
-        <div class="form-group"><label>Transaction TID / Ref ID</label><input type="text" id="vip-tid-input" required placeholder="Transaction ID" /></div>
-        <button type="submit" class="btn">Submit for Admin Approval</button>
-      </form>
-
-      <div style="margin-top:14px; background:var(--sidebar-bg); padding:10px; border-radius:12px; border:1px solid var(--border-color);">
-        <strong style="font-size:0.8rem; color:var(--primary);">📜 My Deposit &amp; Request History</strong>
-        <div id="user-deposit-history-list" style="max-height:110px; overflow-y:auto; font-size:0.75rem; margin-top:6px;">No payment requests yet.</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- VIP Receipt Modal -->
-  <div id="vip-receipt-modal" class="modal-overlay hidden">
-    <div class="modal-content" style="text-align:center;">
-      <div style="font-size:2.8rem; color:#25d366; margin-bottom:10px;"><i class="fa-solid fa-circle-check"></i></div>
-      <h3 style="margin-bottom:6px; color:var(--primary);">VIP Request Submitted</h3>
-      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">Pending Admin Verification &amp; Approval</p>
-      <div style="background:var(--sidebar-bg); padding:14px; border-radius:12px; text-align:left; font-size:0.84rem; margin-bottom:14px; border:1px solid var(--border-color); line-height:1.65;">
-        <div>👤 <strong>User:</strong> <span id="receipt-username"></span></div>
-        <div>👑 <strong>VIP Plan:</strong> <span id="receipt-plan"></span></div>
-        <div>💰 <strong>Amount:</strong> <span id="receipt-amount"></span></div>
-        <div>💳 <strong>Method:</strong> <span id="receipt-method"></span></div>
-        <div>#️⃣ <strong>TID:</strong> <span id="receipt-tid"></span></div>
-        <div>⏳ <strong>Status:</strong> <span style="color:var(--vip-gold);">Pending Admin Approval</span></div>
-      </div>
-      <button type="button" class="btn" onclick="closeModal('vip-receipt-modal')">Done</button>
-    </div>
-  </div>
-
   <!-- Utility Modals -->
   <div id="grok-ai-modal" class="modal-overlay hidden">
     <div class="modal-content">
@@ -1647,11 +1564,6 @@
         </div>
         <h3 id="profile-page-name" style="margin-top:10px;">Loading...</h3>
         <p id="profile-page-username" style="font-size:0.84rem; color:var(--primary);">@username</p>
-        <button type="button" class="btn btn-sm" style="margin-top:8px; background:linear-gradient(135deg,#f59e0b,#d97706); color:#000; font-weight:700;" onclick="openVIPModal()">
-          <i class="fa-solid fa-crown"></i> VIP Plans, Frames &amp; Referrals
-        </button>
-      </div>
-
       <div style="background:var(--card-bg); padding:15px; border-radius:16px; margin-bottom:16px; font-size:0.84rem; border:1px solid var(--border-color);">
         <div class="form-group">
           <label>Full Name</label>
@@ -1665,27 +1577,6 @@
           <label>Custom Bio</label>
           <input type="text" id="user-bio-input" placeholder="Hey there! Using PrimeTalk Enterprise" onchange="updateUserBio(this.value)" />
         </div>
-        <div class="form-group">
-          <label>Theme Preset &amp; Accent Color</label>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <select id="theme-preset-select" onchange="applyThemePreset(this.value)" style="flex:1;">
-              <option value="default">Prime Default</option>
-              <option value="obsidian">Obsidian Pro</option>
-              <option value="slate">Slate Corporate</option>
-              <option value="emerald">Emerald Night</option>
-            </select>
-            <input type="color" id="custom-accent-picker" value="#00a884" onchange="applyCustomThemeColor(this.value)" style="height:40px; width:56px; padding:2px;" />
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Message Density</label>
-          <select id="message-density-select" onchange="applyMessageDensity(this.value)">
-            <option value="normal">Normal Balanced</option>
-            <option value="compact">Compact Enterprise</option>
-            <option value="cozy">Cozy Spacious</option>
-          </select>
-        </div>
-
         <div class="form-group">
           <label>App Lock PIN (4-6 digits) — <span id="pin-status-label" style="color:var(--primary);">Off</span></label>
           <div style="display:flex; gap:8px;">
@@ -1888,7 +1779,6 @@
     let currentUserProfile = null;
     let activeChatRoom = null;
     let isDemoMode = false;
-    let isVipSubmitting = false;
 
     let mediaRecorder = null;
     let audioChunks = [];
@@ -2178,51 +2068,12 @@
       }
     };
 
-    window.applyThemePreset = function(preset) {
-      localStorage.setItem("prime_theme_preset", preset);
-      if (preset === "default") document.documentElement.removeAttribute("data-preset");
-      else document.documentElement.setAttribute("data-preset", preset);
-      showToast(`Theme preset: ${preset}`);
-    };
-
-    window.applyCustomThemeColor = function(color) {
-      document.documentElement.style.setProperty("--primary", color);
-      localStorage.setItem("prime_custom_color", color);
-      showToast("Accent color updated.");
-    };
-
-    window.applyMessageDensity = function(mode) {
-      localStorage.setItem("prime_density_mode", mode);
-      document.body.classList.remove("density-compact", "density-cozy");
-      if (mode === "compact") document.body.classList.add("density-compact");
-      if (mode === "cozy") document.body.classList.add("density-cozy");
-      showToast(`Message density: ${mode}`);
-    };
-
     function restoreAppearanceSettings() {
       if (localStorage.getItem("prime_theme") === "light") {
         document.documentElement.setAttribute("data-theme", "light");
         const icon = document.getElementById("theme-icon");
         if (icon) icon.className = "fa-solid fa-sun";
       }
-      const preset = localStorage.getItem("prime_theme_preset") || "default";
-      if (preset !== "default") document.documentElement.setAttribute("data-preset", preset);
-      const presetSel = document.getElementById("theme-preset-select");
-      if (presetSel) presetSel.value = preset;
-
-      const customColor = localStorage.getItem("prime_custom_color");
-      if (customColor) {
-        document.documentElement.style.setProperty("--primary", customColor);
-        const picker = document.getElementById("custom-accent-picker");
-        if (picker) picker.value = customColor;
-      }
-
-      const density = localStorage.getItem("prime_density_mode") || "normal";
-      document.body.classList.remove("density-compact", "density-cozy");
-      if (density === "compact") document.body.classList.add("density-compact");
-      if (density === "cozy") document.body.classList.add("density-cozy");
-      const densitySel = document.getElementById("message-density-select");
-      if (densitySel) densitySel.value = density;
       updatePinIndicatorUI();
     }
 
@@ -4493,80 +4344,6 @@
       document.getElementById("active-webrtc-call-modal")?.remove();
       document.getElementById("webrtc-remote-audio")?.remove();
     };
-
-    window.openVIPModal = function() {
-      openModal("vip-verify-modal");
-      const uname = currentUserProfile?.username || "demo_user";
-      document.getElementById("my-referral-link-input").value = `${window.location.origin}${window.location.pathname}?ref=${uname}`;
-      const timerBox = document.getElementById("vip-active-timer-box");
-      if (currentUserProfile?.isVip && currentUserProfile?.vipExpiresAt) {
-        timerBox?.classList.remove("hidden");
-        const remDays = Math.max(1, Math.ceil((currentUserProfile.vipExpiresAt - Date.now()) / 86400000));
-        document.getElementById("vip-countdown-timer").innerText = `${remDays} days remaining`;
-      } else {
-        timerBox?.classList.add("hidden");
-      }
-    };
-
-    window.selectVipPlan = function(planName, price, frameType) {
-      document.getElementById("selected-plan-input").value = `${planName} (${price}) - Frame: ${frameType}`;
-      showToast(`Selected ${planName} (${price}).`);
-    };
-
-    window.copyReferralLink = function() {
-      const inp = document.getElementById("my-referral-link-input");
-      inp?.select();
-      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(inp.value).catch(() => document.execCommand("copy"));
-      else document.execCommand("copy");
-      showToast("Referral link copied.");
-    };
-
-    window.claimFreeVipViaReferrals = async function() {
-      const count = parseInt(document.getElementById("referral-count-val")?.innerText || "0", 10);
-      if (count >= 5) {
-        currentUserProfile.isVip = true;
-        currentUserProfile.vipLevel = 1;
-        showToast("Level 1 VIP unlocked.");
-      } else {
-        showToast(`Need ${5 - count} more invite(s) for Free Level 1 VIP.`, "warn");
-      }
-    };
-
-    document.getElementById("vip-payment-form")?.addEventListener("submit", async e => {
-      e.preventDefault();
-      if (isVipSubmitting) return;
-      const planStr = document.getElementById("selected-plan-input").value;
-      const method = document.getElementById("vip-method-select").value;
-      const senderAcc = document.getElementById("vip-sender-acc").value.trim();
-      const tid = document.getElementById("vip-tid-input").value.trim();
-      const amount = (planStr.split("(")[1] || "").split(")")[0] || "PKR 150";
-
-      isVipSubmitting = true;
-      try {
-        if (!isDemoMode && currentUser) {
-          const snap = await get(ref(db, "vip_requests"));
-          let dup = false;
-          if (snap.exists()) Object.values(snap.val()).forEach(r => { if (r.tid?.toLowerCase() === tid.toLowerCase()) dup = true; });
-          if (dup) { showToast("Duplicate Transaction ID already submitted.", "error"); return; }
-          const reqRef = push(ref(db, "vip_requests"));
-          await set(reqRef, {
-            requestId: reqRef.key, uid: currentUser.uid, name: currentUserProfile.name,
-            username: currentUserProfile.username, plan: planStr, method, senderAcc, tid, amount,
-            status: "Pending", timestamp: Date.now()
-          });
-        }
-        closeModal("vip-verify-modal");
-        document.getElementById("receipt-username").innerText = `@${currentUserProfile?.username || "user"}`;
-        document.getElementById("receipt-plan").innerText = planStr.split("(")[0].trim();
-        document.getElementById("receipt-amount").innerText = amount;
-        document.getElementById("receipt-method").innerText = method;
-        document.getElementById("receipt-tid").innerText = tid;
-        openModal("vip-receipt-modal");
-        showToast("VIP request submitted.");
-      } finally {
-        isVipSubmitting = false;
-      }
-    });
 
     window.loadAdminDashboardData = async function() {
       renderSpamKeywords();
