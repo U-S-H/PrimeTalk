@@ -1264,6 +1264,86 @@
       .nav-item { -webkit-tap-highlight-color: transparent; }
     }
 
+
+    /* Clear, touch-friendly user search layout on phones and desktop. */
+    #pane-search { min-width: 0; min-height: 0; }
+    .user-search-form {
+      display: flex;
+      align-items: stretch;
+      gap: 9px;
+      padding: 12px;
+      width: 100%;
+      min-width: 0;
+      background: var(--sidebar-bg);
+      border-bottom: 1px solid var(--border-color);
+    }
+    .user-search-form input {
+      display: block;
+      flex: 1 1 0;
+      width: 1%;
+      min-width: 0;
+      height: 46px;
+      padding: 0 14px;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      outline: none;
+      background: var(--card-bg);
+      color: var(--text-main);
+      font-size: 16px;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+    .user-search-form input::placeholder { color: var(--text-muted); opacity: 1; }
+    .user-search-form input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-glow);
+    }
+    .user-search-form .btn {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      width: auto !important;
+      min-width: 104px;
+      min-height: 46px;
+      margin: 0;
+      padding: 0 14px;
+      white-space: nowrap;
+      border-radius: 12px;
+    }
+    .search-results-container {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      padding: 8px 12px 14px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .search-results-container .chat-item {
+      gap: 9px;
+      padding: 12px 4px;
+    }
+    .search-results-container .chat-item > div:last-child {
+      flex-shrink: 0;
+    }
+    .search-results-container .btn {
+      width: auto;
+      max-width: 132px;
+      padding: 8px 10px;
+      font-size: .72rem;
+    }
+    @media (max-width: 420px) {
+      .user-search-form { padding: 10px; gap: 7px; }
+      .user-search-form input { padding: 0 10px; }
+      .user-search-form .btn { min-width: 46px; padding: 0 12px; }
+      .user-search-form .btn span { display: none; }
+      .search-results-container { padding-left: 10px; padding-right: 10px; }
+      .search-results-container .chat-item { gap: 7px; }
+      .search-results-container .btn { max-width: 112px; padding: 7px 8px; }
+    }
+
   </style>
 </head>
 <body>
@@ -1628,11 +1708,11 @@
     </div>
 
     <div id="pane-search" class="pane-content hidden">
-      <form id="user-search-form" style="padding:12px 16px; display:flex; gap:8px; align-items:center; border-bottom:1px solid var(--border-color);">
-        <input type="search" id="search-input-box" placeholder="Enter @username or name…" autocomplete="off" style="flex:1; min-width:0; padding:11px 12px; border-radius:12px; border:1px solid var(--border-color); background:var(--sidebar-bg); color:var(--text-main); font-size:16px; outline:none;" />
-        <button type="submit" id="user-search-submit" class="btn" style="white-space:nowrap; min-height:42px; padding:0 16px;"><i class="fa-solid fa-magnifying-glass"></i> Search</button>
+      <form id="user-search-form" class="user-search-form">
+        <input type="search" id="search-input-box" placeholder="Search by name or @username" autocomplete="off" aria-label="Search users" />
+        <button type="submit" id="user-search-submit" class="btn"><i class="fa-solid fa-magnifying-glass"></i><span>Search</span></button>
       </form>
-      <div id="search-results-container" style="flex:1; min-height:0; overflow-y:auto; padding:0 12px 12px;"></div>
+      <div id="search-results-container" class="search-results-container"><div class="empty-state-box">Type a name or username to find people.</div></div>
     </div>
 
     <div id="pane-gallery" class="pane-content hidden" style="padding:16px;">
@@ -3881,56 +3961,94 @@
       if (!container) return;
       const token = ++window.__ptUserSearchToken;
       if (!q) {
-        container.innerHTML = '<div class="empty-state-box">Type a username or name to discover users.</div>';
+        container.innerHTML = '<div class="empty-state-box">Type a name or username to find people.</div>';
         return;
       }
-      container.innerHTML = '<div class="empty-state-box">Searching users…</div>';
+      container.innerHTML = '<div class="empty-state-box"><i class="fa-solid fa-spinner fa-spin"></i><span>Searching users…</span></div>';
       try {
         let users = [];
         if (isDemoMode) {
           users = Object.values(demoStore.users || {});
         } else {
-          if (!currentUser?.uid || !currentUserProfile) throw new Error("Please sign in and complete your profile before searching.");
-          // Read the dedicated Firestore directory first, then merge the
-          // existing RTDB profiles so accounts created before dual-database
-          // support remain discoverable during the transition.
-          try {
-            const directorySnap = await withDatabaseTimeout(getDocs(collection(firestore, "userProfiles")), "Firestore user search");
-            directorySnap.forEach(userDoc => users.push({ ...userDoc.data(), uid: userDoc.id }));
-          } catch (firestoreError) {
-            console.warn("Firestore user search unavailable; using RTDB directory:", firestoreError);
+          if (!currentUser?.uid || !currentUserProfile) {
+            throw new Error("Please sign in and complete your profile before searching.");
           }
-          const snap = await withDatabaseTimeout(get(ref(db, "users")), "Realtime Database user search");
-          if (snap.exists()) snap.forEach(child => {
-            const profile = child.val() || {};
-            users.push({ ...profile, uid: child.key });
+
+          // Query both directories independently. A failure in one database must
+          // not hide valid results from the other database.
+          const directoryReads = await Promise.allSettled([
+            withDatabaseTimeout(getDocs(collection(firestore, "userProfiles")), "Firestore user search"),
+            withDatabaseTimeout(get(ref(db, "users")), "Realtime Database user search")
+          ]);
+          let successfulSources = 0;
+          const firestoreResult = directoryReads[0];
+          if (firestoreResult.status === "fulfilled") {
+            successfulSources++;
+            firestoreResult.value.forEach(userDoc => {
+              users.push({ ...userDoc.data(), uid: userDoc.id });
+            });
+          } else {
+            console.warn("PrimeTalk Firestore search unavailable:", firestoreResult.reason);
+          }
+
+          const realtimeResult = directoryReads[1];
+          if (realtimeResult.status === "fulfilled") {
+            successfulSources++;
+            if (realtimeResult.value.exists()) {
+              realtimeResult.value.forEach(child => {
+                users.push({ ...child.val(), uid: child.key });
+              });
+            }
+          } else {
+            console.warn("PrimeTalk Realtime Database search unavailable:", realtimeResult.reason);
+          }
+
+          if (!successfulSources) {
+            const reasons = directoryReads.map(result =>
+              result.status === "rejected" ? (result.reason?.code || result.reason?.message || "Database unavailable") : ""
+            ).filter(Boolean);
+            throw new Error(reasons.join(" • ") || "Both user directories are unavailable.");
+          }
+
+          // RTDB child keys are canonical for legacy profiles; Firestore IDs
+          // identify mirrored profiles. Merge by UID without losing either source.
+          const byUid = new Map();
+          users.forEach(user => {
+            const uid = String(user.uid || "");
+            if (!uid) return;
+            byUid.set(uid, { ...(byUid.get(uid) || {}), ...user, uid });
           });
-          // De-duplicate mirrored accounts by canonical UID.
-          users = Array.from(new Map(users.map(user => [user.uid, user])).values());
+          users = Array.from(byUid.values());
         }
+
         if (token !== window.__ptUserSearchToken) return;
-        const matches = users.filter(u => {
-          const uid = u.uid || "";
-          const username = String(u.username || "").toLowerCase().replace(/^@/, "");
-          const name = String(u.name || "").toLowerCase();
-          return uid && uid !== currentUser?.uid && uid !== "demo_user" && (username.includes(q) || name.includes(q));
+        const matches = users.filter(user => {
+          const uid = String(user.uid || "");
+          const username = String(user.username || "").toLowerCase().replace(/^@/, "");
+          const name = String(user.name || "").toLowerCase();
+          return uid && uid !== currentUser?.uid && uid !== "demo_user" &&
+            (username.includes(q) || name.includes(q));
         });
+
         if (!matches.length) {
-          container.innerHTML = '<div class="empty-state-box">No users found. Check the spelling or try a username.</div>';
+          container.innerHTML = '<div class="empty-state-box">No users found. Try another name or username.</div>';
           return;
         }
-        container.innerHTML = matches.map(u => {
-          const uid = String(u.uid);
-          const name = String(u.name || "PrimeTalk user");
-          const username = String(u.username || "user");
-          const avatar = u.avatar ? '<img src="' + escapeHTML(u.avatar) + '" alt="" />' : escapeHTML(name.substring(0, 2).toUpperCase());
-          const frame = String(u.vipFrame || "").replace(/[^a-zA-Z0-9_-]/g, "");
+
+        container.innerHTML = matches.map(user => {
+          const uid = String(user.uid);
+          const name = String(user.name || "PrimeTalk user");
+          const username = String(user.username || "user");
+          const avatar = user.avatar
+            ? '<img src="' + escapeHTML(user.avatar) + '" alt="" />'
+            : escapeHTML(name.substring(0, 2).toUpperCase());
+          const frame = String(user.vipFrame || "").replace(/[^a-zA-Z0-9_-]/g, "");
           const action = "sendFriendRequest(decodeURIComponent('" + encodeURIComponent(uid) + "'),decodeURIComponent('" + encodeURIComponent(name) + "'),decodeURIComponent('" + encodeURIComponent(username) + "'))";
           return '<div class="chat-item" style="justify-content:space-between;">' +
-            '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+            '<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">' +
             '<div class="avatar-container ' + frame + '"><div class="avatar">' + avatar + '</div></div>' +
-            '<div style="min-width:0;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);">@' + escapeHTML(username) + '</div></div></div>' +
-            '<button type="button" class="btn btn-sm" onclick="' + action + '">Send Request</button></div>';
+            '<div style="min-width:0;overflow:hidden;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;">@' + escapeHTML(username) + '</div></div></div>' +
+            '<button type="button" class="btn btn-sm" onclick="' + action + '">Add Friend</button></div>';
         }).join("");
       } catch (err) {
         if (token !== window.__ptUserSearchToken) return;
