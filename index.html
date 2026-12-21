@@ -3829,56 +3829,79 @@
       grid.innerHTML = items.length ? items.join("") : `<div class="empty-state-box" style="grid-column:span 2;">No ${escapeHTML(category)} stored in vault yet.</div>`;
     };
 
+    window.__ptUserSearchToken = 0;
     window.searchUsersDatabase = async function(keyword) {
-      const q = (keyword || "").toLowerCase().trim();
+      const q = String(keyword || "").toLowerCase().trim().replace(/^@/, "");
       const container = document.getElementById("search-results-container");
+      if (!container) return;
+      const token = ++window.__ptUserSearchToken;
       if (!q) {
         container.innerHTML = '<div class="empty-state-box">Type a username or name to discover users.</div>';
         return;
       }
-      if (isDemoMode) {
-        const matches = Object.values(demoStore.users).filter(u => u.uid !== "demo_user" && (u.username.includes(q) || u.name.toLowerCase().includes(q)));
-        container.innerHTML = matches.length
-          ? matches.map(u => `
-            <div class="chat-item" style="justify-content:space-between;">
-              <div style="display:flex; align-items:center; gap:10px;">
-                <div class="avatar-container ${u.vipFrame || ""}"><div class="avatar"><img src="${u.avatar}" /></div></div>
-                <div><strong>${escapeHTML(u.name)}</strong><div style="font-size:0.75rem; color:var(--text-muted);">@${escapeHTML(u.username)}</div></div>
-              </div>
-              <button type="button" class="btn btn-sm" onclick="sendFriendRequest('${u.uid}', '${escapeHTML(u.name)}', '${escapeHTML(u.username)}')">Add</button>
-            </div>`).join("")
-          : '<div class="empty-state-box">No matching users in demo directory.</div>';
-        return;
-      }
-      const snap = await get(ref(db, "users/"));
-      container.innerHTML = "";
-      let found = false;
-      if (snap.exists()) {
-        snap.forEach(child => {
-          const u = child.val();
-          if (u.uid !== currentUser?.uid && (u.username?.includes(q) || u.name?.toLowerCase().includes(q))) {
-            found = true;
-            const av = u.avatar ? `<img src="${u.avatar}" />` : (u.name || "U").substring(0, 2).toUpperCase();
-            container.innerHTML += `
-              <div class="chat-item" style="justify-content:space-between;">
-                <div style="display:flex; align-items:center; gap:10px;">
-                  <div class="avatar-container ${u.vipFrame || ""}"><div class="avatar">${av}</div></div>
-                  <div><strong>${escapeHTML(u.name)}</strong><div style="font-size:0.75rem; color:var(--text-muted);">@${escapeHTML(u.username)}</div></div>
-                </div>
-                <button type="button" class="btn btn-sm" onclick="sendFriendRequest('${u.uid}', '${escapeHTML(u.name)}', '${escapeHTML(u.username)}')">Send Request</button>
-              </div>`;
-          }
+      container.innerHTML = '<div class="empty-state-box">Searching users…</div>';
+      try {
+        let users = [];
+        if (isDemoMode) {
+          users = Object.values(demoStore.users || {});
+        } else {
+          if (!currentUser?.uid || !currentUserProfile) throw new Error("Please sign in and complete your profile before searching.");
+          const snap = await get(ref(db, "users"));
+          if (snap.exists()) snap.forEach(child => users.push({ uid: child.key, ...child.val() }));
+        }
+        if (token !== window.__ptUserSearchToken) return;
+        const matches = users.filter(u => {
+          const uid = u.uid || "";
+          const username = String(u.username || "").toLowerCase().replace(/^@/, "");
+          const name = String(u.name || "").toLowerCase();
+          return uid && uid !== currentUser?.uid && uid !== "demo_user" && (username.includes(q) || name.includes(q));
         });
+        if (!matches.length) {
+          container.innerHTML = '<div class="empty-state-box">No users found. Check the spelling or try a username.</div>';
+          return;
+        }
+        container.innerHTML = matches.map(u => {
+          const uid = String(u.uid);
+          const name = String(u.name || "PrimeTalk user");
+          const username = String(u.username || "user");
+          const avatar = u.avatar ? '<img src="' + escapeHTML(u.avatar) + '" alt="" />' : escapeHTML(name.substring(0, 2).toUpperCase());
+          const frame = String(u.vipFrame || "").replace(/[^a-zA-Z0-9_-]/g, "");
+          const action = "sendFriendRequest(decodeURIComponent('" + encodeURIComponent(uid) + "'),decodeURIComponent('" + encodeURIComponent(name) + "'),decodeURIComponent('" + encodeURIComponent(username) + "'))";
+          return '<div class="chat-item" style="justify-content:space-between;">' +
+            '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+            '<div class="avatar-container ' + frame + '"><div class="avatar">' + avatar + '</div></div>' +
+            '<div style="min-width:0;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);">@' + escapeHTML(username) + '</div></div></div>' +
+            '<button type="button" class="btn btn-sm" onclick="' + action + '">Send Request</button></div>';
+        }).join("");
+      } catch (err) {
+        if (token !== window.__ptUserSearchToken) return;
+        console.error("PrimeTalk user search failed:", err);
+        container.innerHTML = '<div class="empty-state-box">Search failed: ' + escapeHTML(err?.code || err?.message || "Please check your connection and try again.") + '</div>';
+        showToast("User search failed. " + (err?.code || err?.message || "Please try again."), "error");
       }
-      if (!found) container.innerHTML = '<div class="empty-state-box">No users found.</div>';
     };
 
     window.sendFriendRequest = async function(targetUid, targetName, targetUsername) {
-      if (isDemoMode) { showToast(`Demo request sent to @${targetUsername}.`); return; }
-      await set(ref(db, `friend_requests/${targetUid}/${currentUser.uid}`), {
-        uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username, timestamp: serverTimestamp()
-      });
-      showToast(`Friend request sent to @${targetUsername}.`);
+      try {
+        if (!targetUid || !currentUser?.uid || targetUid === currentUser.uid) throw new Error("You cannot send a request to this account.");
+        if (isDemoMode) { showToast("Demo request sent to @" + targetUsername + "."); return; }
+        if (!currentUserProfile?.name || !currentUserProfile?.username) throw new Error("Your profile is incomplete. Please finish profile setup first.");
+        const [friendSnap, outgoingSnap, incomingSnap] = await Promise.all([
+          get(ref(db, "accepted_chats/" + currentUser.uid + "/" + targetUid)),
+          get(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid)),
+          get(ref(db, "friend_requests/" + currentUser.uid + "/" + targetUid))
+        ]);
+        if (friendSnap.exists()) { showToast("You are already connected with this user."); return; }
+        if (outgoingSnap.exists()) { showToast("Friend request already sent."); return; }
+        if (incomingSnap.exists()) { showToast("This user has already requested you. Open Requests to accept."); return; }
+        await set(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid), {
+          uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username, timestamp: serverTimestamp()
+        });
+        showToast("Friend request sent to @" + (targetUsername || "user") + ".");
+      } catch (err) {
+        console.error("PrimeTalk friend request failed:", err);
+        showToast("Could not send friend request: " + (err?.code || err?.message || "Please try again."), "error");
+      }
     };
 
     function loadIncomingRequests() {
@@ -3908,16 +3931,33 @@
     }
 
     window.acceptRequest = async function(senderUid, senderName, senderUsername) {
-      await set(ref(db, `accepted_chats/${currentUser.uid}/${senderUid}`), { uid: senderUid, name: senderName, username: senderUsername });
-      await set(ref(db, `accepted_chats/${senderUid}/${currentUser.uid}`), { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username });
-      await remove(ref(db, `friend_requests/${currentUser.uid}/${senderUid}`));
-      showToast(`Connected with ${senderName}.`);
-      switchNavTab("chats");
+      try {
+        if (!currentUser?.uid || !currentUserProfile) throw new Error("Please sign in again before accepting requests.");
+        if (!senderUid || senderUid === currentUser.uid) throw new Error("Invalid friend request.");
+        const senderProfile = { uid: senderUid, name: senderName || "PrimeTalk user", username: senderUsername || "user" };
+        const myProfile = { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username };
+        await Promise.all([
+          set(ref(db, "accepted_chats/" + currentUser.uid + "/" + senderUid), senderProfile),
+          set(ref(db, "accepted_chats/" + senderUid + "/" + currentUser.uid), myProfile)
+        ]);
+        await remove(ref(db, "friend_requests/" + currentUser.uid + "/" + senderUid));
+        showToast("Connected with " + senderProfile.name + ".");
+        switchNavTab("chats");
+      } catch (err) {
+        console.error("PrimeTalk accept request failed:", err);
+        showToast("Could not accept request: " + (err?.code || err?.message || "Please try again."), "error");
+      }
     };
 
     window.rejectRequest = async function(senderUid) {
-      await remove(ref(db, `friend_requests/${currentUser.uid}/${senderUid}`));
-      showToast("Request declined.");
+      try {
+        if (!currentUser?.uid || !senderUid) throw new Error("Invalid friend request.");
+        await remove(ref(db, "friend_requests/" + currentUser.uid + "/" + senderUid));
+        showToast("Request declined.");
+      } catch (err) {
+        console.error("PrimeTalk reject request failed:", err);
+        showToast("Could not reject request: " + (err?.code || err?.message || "Please try again."), "error");
+      }
     };
 
     window.togglePinCurrentChat = async function() {
