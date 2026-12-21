@@ -2,8 +2,7 @@ name: Validate PrimeTalk
 on:
   pull_request:
     paths:
-      - "index.html"
-      - ".github/workflows/validate.yml"
+      - "**"
   push:
     branches:
       - main
