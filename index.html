@@ -2084,6 +2084,8 @@
     let activeThreadMsgKey = null;
     let activeThreadEndpoint = null;
     let activeThreadRoomId = null;
+    let activeThreadReplies = {};
+    let activeThreadUnsubscribe = null;
 
     let peerConnection = null;
     let localStream = null;
@@ -3489,19 +3491,34 @@
       const rootPreview = document.getElementById("thread-root-preview");
       if (rootPreview) rootPreview.innerHTML = `<strong style="color:var(--primary);">${escapeHTML(senderName || "Message")}:</strong> ${escapeHTML(text || "")}`;
       document.getElementById("thread-drawer-panel")?.classList.remove("hidden");
-      renderThreadReplies();
+      activeThreadReplies = {};
+      if (activeThreadUnsubscribe) { activeThreadUnsubscribe(); activeThreadUnsubscribe = null; }
+      if (isDemoMode) {
+        renderThreadReplies();
+      } else if (currentUser && activeThreadEndpoint) {
+        const threadRef = ref(db, `${activeThreadEndpoint}/${activeThreadRoomId}/${activeThreadMsgKey}/threads`);
+        activeThreadUnsubscribe = onValue(threadRef, snap => {
+          activeThreadReplies = snap.val() || {};
+          renderThreadReplies();
+        }, error => {
+          showToast("Thread replies could not be loaded: " + (error?.message || "Database error"), "error");
+        });
+      }
     };
 
     window.closeThreadDrawer = function() {
       document.getElementById("thread-drawer-panel")?.classList.add("hidden");
+      if (activeThreadUnsubscribe) { activeThreadUnsubscribe(); activeThreadUnsubscribe = null; }
       activeThreadMsgKey = null;
+      activeThreadReplies = {};
     };
 
     function renderThreadReplies() {
       const list = document.getElementById("thread-replies-list");
       if (!list || !activeThreadMsgKey) return;
       const rootMsg = isDemoMode ? demoStore.messages[activeThreadRoomId]?.[activeThreadMsgKey] : null;
-      const replies = rootMsg?.threads ? Object.values(rootMsg.threads) : [];
+      const threadData = isDemoMode ? rootMsg?.threads : activeThreadReplies;
+      const replies = threadData ? Object.values(threadData) : [];
       list.innerHTML = replies.length
         ? replies.map(r => `<div style="background:var(--card-bg); padding:8px 10px; border-radius:10px; font-size:0.8rem;"><strong style="color:var(--primary);">${escapeHTML(r.senderName || "User")}:</strong> ${escapeHTML(r.text || "")}</div>`).join("")
         : '<div class="empty-state-box">No replies in this thread yet.</div>';
@@ -3511,7 +3528,7 @@
       const inp = document.getElementById("thread-reply-input");
       const txt = inp?.value.trim() || "";
       if (!txt || !activeThreadMsgKey) return;
-      const replyEntry = { senderName: currentUserProfile?.name || "User", text: txt, timestamp: Date.now() };
+      const replyEntry = { senderUid: currentUser?.uid || "demo_user", senderName: currentUserProfile?.name || "User", text: txt, timestamp: Date.now() };
       if (isDemoMode) {
         const msg = demoStore.messages[activeThreadRoomId]?.[activeThreadMsgKey];
         if (msg) {
@@ -4361,15 +4378,24 @@
       if (!txt) { showToast("Enter a broadcast message first.", "warn"); return; }
       const targets = Array.from(chatStateMap.values()).filter(t => !t.isGroup);
       if (!targets.length) { showToast("No direct chats to broadcast to.", "warn"); return; }
-      for (const t of targets) {
-        const prevRoom = activeChatRoom;
-        activeChatRoom = { id: t.id, name: t.name, isGroup: false };
-        sendMsgPayload({ text: `📢 [Broadcast]: ${txt}`, type: "text" });
-        activeChatRoom = prevRoom;
+      let delivered = 0;
+      let failed = 0;
+      const previousRoom = activeChatRoom;
+      try {
+        for (const t of targets) {
+          activeChatRoom = { id: t.id, name: t.name, isGroup: false };
+          if (await sendMsgPayload({ text: `📢 [Broadcast]: ${txt}`, type: "text" })) delivered++;
+          else failed++;
+        }
+      } finally {
+        activeChatRoom = previousRoom;
       }
-      document.getElementById("broadcast-text-input").value = "";
-      closeModal("broadcast-modal");
-      showToast(`Broadcast delivered to ${targets.length} chat(s).`);
+      if (delivered > 0) {
+        document.getElementById("broadcast-text-input").value = "";
+        closeModal("broadcast-modal");
+      }
+      if (failed) showToast(`Broadcast sent to ${delivered}; ${failed} failed. Please retry failed chats.`, "warn");
+      else showToast(`Broadcast sent successfully to ${delivered} chat(s).`);
     };
 
     document.getElementById("create-group-form")?.addEventListener("submit", async e => {
@@ -4658,13 +4684,12 @@
       activeCallId = callId;
       pendingRemoteCandidates = [];
       remoteCandidateKeys = new Set();
-      await push(ref(db, "call_logs"), {
-        callerUid: currentUser.uid, callerName: currentUserProfile.name,
-        receiverUid: targetUid, receiverName: activeChatRoom.name,
-        callType, timestamp: serverTimestamp()
-      });
-
       try {
+        await push(ref(db, "call_logs"), {
+          callerUid: currentUser.uid, callerName: currentUserProfile.name,
+          receiverUid: targetUid, receiverName: activeChatRoom.name,
+          callType, timestamp: serverTimestamp()
+        });
         localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: callType === "video" });
         if (callType === "video") document.getElementById("webrtc-local-video").srcObject = localStream;
         peerConnection = new RTCPeerConnection(rtcConfig);
