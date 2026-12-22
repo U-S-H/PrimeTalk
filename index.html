@@ -3954,25 +3954,65 @@
     window.__ptUserSearchToken = 0;
     const friendStatusCache = new Map();
 
+    let slimDirectoryCache = null;
+    let slimDirectoryPromise = null;
+
     async function loadMatchingUserDirectory(term) {
-      const cached = userSearchCache.get(term);
-      if (cached) return cached;
+      // The RTDB directory contains compact records only (no base64 avatars).
+      // Load it once per page and match locally for fast, case-insensitive results.
+      if (!slimDirectoryCache) {
+        if (!slimDirectoryPromise) {
+          slimDirectoryPromise = get(ref(db, "user_directory"))
+            .then(snapshot => {
+              const raw = snapshot.val() || {};
+              slimDirectoryCache = Object.entries(raw).map(([uid, user]) => ({
+                ...user,
+                uid: user.uid || uid
+              }));
+              return slimDirectoryCache;
+            })
+            .finally(() => { slimDirectoryPromise = null; });
+        }
+        try {
+          await slimDirectoryPromise;
+        } catch (rtdbError) {
+          console.warn("PrimeTalk RTDB directory search unavailable; trying Firestore:", rtdbError);
+        }
+      }
+
+      const normalized = value => String(value || "").trim().toLowerCase().replace(/^@/, "");
+      const matchesDirectory = users => users.filter(user => {
+        const name = normalized(user.name || user.displayName);
+        const username = normalized(user.username || user.userName);
+        return name.includes(term) || username.includes(term);
+      }).slice(0, 40);
+
+      const localMatches = matchesDirectory(slimDirectoryCache || []);
+      if (localMatches.length) return localMatches;
+
+      // Firestore is a fallback for accounts not yet mirrored into RTDB.
       const usersRef = collection(firestore, "userDirectory");
       const legacyNameTerm = term.charAt(0).toUpperCase() + term.slice(1);
-      const [usernameSnap, nameSnap, legacyUsernameSnap, legacyNameSnap] = await Promise.all([
-        getDocs(firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
-        getDocs(firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
-        getDocs(firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
-        getDocs(firestoreQuery(usersRef, orderBy("name"), startAt(legacyNameTerm), endAt(legacyNameTerm + "\uf8ff"), firestoreLimit(40)))
-      ]);
+      const queries = [
+        firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\\uf8ff"), firestoreLimit(40)),
+        firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\\uf8ff"), firestoreLimit(40)),
+        firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\\uf8ff"), firestoreLimit(40)),
+        firestoreQuery(usersRef, orderBy("name"), startAt(legacyNameTerm), endAt(legacyNameTerm + "\\uf8ff"), firestoreLimit(40))
+      ];
+      const snapshots = await Promise.allSettled(queries.map(q => getDocs(q)));
       const byUid = new Map();
-      [usernameSnap, nameSnap, legacyUsernameSnap, legacyNameSnap].forEach(snapshot =>
-        snapshot.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }))
-      );
-      const matches = Array.from(byUid.values()).slice(0, 40);
-      userSearchCache.set(term, matches);
-      if (userSearchCache.size > 30) userSearchCache.delete(userSearchCache.keys().next().value);
-      return matches;
+      snapshots.forEach(result => {
+        if (result.status !== "fulfilled") {
+          console.warn("PrimeTalk Firestore directory query failed:", result.reason);
+          return;
+        }
+        result.value.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }));
+      });
+      const firestoreMatches = matchesDirectory(Array.from(byUid.values()));
+      if (!firestoreMatches.length && !slimDirectoryCache && snapshots.every(result => result.status === "rejected")) {
+        throw snapshots[0].reason || new Error("Both user directories are unavailable.");
+      }
+      return firestoreMatches;
     }
 
     window.searchUsersDatabase = async function(keyword) {
