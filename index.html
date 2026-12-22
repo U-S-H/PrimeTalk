@@ -3006,7 +3006,7 @@
         if (item.isGroup) {
           const gAvatar = item.avatar ? `${safeAvatarHtml(item.avatar, item.name)}` : '<i class="fa-solid fa-users"></i>';
           return `
-            <div class="chat-item" onclick="openActiveChat('${item.id}', '${escapeHTML(item.name)}', true)">
+            <div class="chat-item" role="button" tabindex="0" onclick="openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, true)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, true)}">
               <div class="avatar-container"><div class="avatar" style="background:#3b82f6;">${gAvatar}</div></div>
               <div style="flex:1; min-width:0;">
                 <div style="font-size:0.94rem; font-weight:600;">${escapeHTML(item.name)} <span style="font-size:0.7rem; color:var(--primary);">(Group)</span>${pinIcon}</div>
@@ -3020,7 +3020,7 @@
         const fAvatar = item.avatar ? `${safeAvatarHtml(item.avatar, item.name)}` : item.name.substring(0, 2).toUpperCase();
         const onlineClass = item.isOnline ? "" : "offline-dot";
         return `
-          <div class="chat-item" onclick="openActiveChat('${item.id}', '${escapeHTML(item.name)}', false)">
+          <div class="chat-item" role="button" tabindex="0" onclick="openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, false)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, false)}">
             <div class="avatar-container ${safeVipFrame(item.vipFrame)}">
               <div class="avatar" style="background:#25d366;">
                 ${fAvatar}
@@ -3083,26 +3083,34 @@
         for (const k of Array.from(chatStateMap.keys())) {
           if (k.startsWith("dm_")) chatStateMap.delete(k);
         }
-        const contacts = Object.values(snap.val() || {});
+        const contacts = Object.entries(snap.val() || {}).map(([contactUid, contact]) => ({
+          ...(contact && typeof contact === "object" ? contact : {}),
+          uid: String(contact?.uid || contactUid)
+        })).filter(contact => contact.uid && contact.uid !== sessionUid);
         // Bound parallel reads to avoid a slow serial waterfall or a large request burst.
         for (let i = 0; i < contacts.length; i += 8) {
           const batch = contacts.slice(i, i + 8);
           const results = await Promise.all(batch.map(async contact => {
-            const [pinSnap, archSnap, friendUserSnap] = await Promise.all([
+            const reads = await Promise.allSettled([
               get(ref(db, `pins/${sessionUid}/${contact.uid}`)),
               get(ref(db, `archives/${sessionUid}/${contact.uid}`)),
               get(ref(db, `user_directory/${contact.uid}`))
             ]);
-            return { contact, pinSnap, archSnap, friendUserSnap };
+            return {
+              contact,
+              pinSnap: reads[0].status === "fulfilled" ? reads[0].value : null,
+              archSnap: reads[1].status === "fulfilled" ? reads[1].value : null,
+              friendUserSnap: reads[2].status === "fulfilled" ? reads[2].value : null
+            };
           }));
           if (currentUser?.uid !== sessionUid) return;
           for (const { contact: c, pinSnap, archSnap, friendUserSnap } of results) {
-            if (archSnap.exists()) continue;
-            let friendData = friendUserSnap.exists() ? friendUserSnap.val() : {};
+            if (archSnap?.exists?.()) continue;
+            let friendData = friendUserSnap?.exists?.() ? friendUserSnap.val() : {};
             // Only fetch the full legacy profile when the compact directory has
             // not been backfilled yet. Normal chat-list loads avoid large avatars
             // and unrelated profile fields.
-            if (!friendUserSnap.exists()) {
+            if (!friendUserSnap?.exists?.()) {
               try {
                 const legacyProfile = await get(ref(db, `users/${c.uid}`));
                 friendData = legacyProfile.exists() ? legacyProfile.val() : {};
@@ -3122,7 +3130,7 @@
               name: c.name,
               username: c.username || "user",
               isGroup: false,
-              isPinned: pinSnap.exists(),
+              isPinned: Boolean(pinSnap?.exists?.()),
               avatar: friendData.avatar || "",
               vipFrame: friendData.vipFrame || "",
               badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
@@ -3184,6 +3192,11 @@
     };
 
     window.openActiveChat = async function(id, name, isGroup) {
+      id = String(id || "").trim();
+      name = String(name || "Chat");
+      if (!id) { showToast("Could not open this chat: invalid user or room.", "error"); return; }
+      if (!isDemoMode && !currentUser?.uid) { showToast("Please sign in again to open chats.", "error"); return; }
+      switchNavTab("chats");
       const openToken = ++activeChatOpenToken;
       clearActiveChatSubscriptions();
       activeChatRoom = { id, name, isGroup };
