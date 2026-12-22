@@ -4255,12 +4255,12 @@
         if (!senderUid || senderUid === currentUser.uid) throw new Error("Invalid friend request.");
         const senderProfile = { uid: senderUid, name: senderName || "PrimeTalk user", username: senderUsername || "user" };
         const myProfile = { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username };
-        await Promise.all([
-          set(ref(db, "accepted_chats/" + currentUser.uid + "/" + senderUid), senderProfile),
-          set(ref(db, "accepted_chats/" + senderUid + "/" + currentUser.uid), myProfile),
-          set(ref(db, "friend_request_status/" + senderUid + "/" + currentUser.uid), { status: "accepted", targetUid: currentUser.uid, targetName: myProfile.name, targetUsername: myProfile.username, updatedAt: serverTimestamp() })
-        ]);
-        await remove(ref(db, "friend_requests/" + currentUser.uid + "/" + senderUid));
+        await update(ref(db), {
+          ["accepted_chats/" + currentUser.uid + "/" + senderUid]: senderProfile,
+          ["accepted_chats/" + senderUid + "/" + currentUser.uid]: myProfile,
+          ["friend_request_status/" + senderUid + "/" + currentUser.uid]: { status: "accepted", targetUid: currentUser.uid, targetName: myProfile.name, targetUsername: myProfile.username, updatedAt: serverTimestamp() },
+          ["friend_requests/" + currentUser.uid + "/" + senderUid]: null
+        });
         showToast("Request Accepted. You are now connected with " + senderProfile.name + ".");
         switchNavTab("chats");
       } catch (err) {
@@ -4272,10 +4272,10 @@
     window.rejectRequest = async function(senderUid) {
       try {
         if (!currentUser?.uid || !senderUid) throw new Error("Invalid friend request.");
-        await Promise.all([
-          set(ref(db, "friend_request_status/" + senderUid + "/" + currentUser.uid), { status: "rejected", targetUid: currentUser.uid, targetName: currentUserProfile?.name || "PrimeTalk user", updatedAt: serverTimestamp() }),
-          remove(ref(db, "friend_requests/" + currentUser.uid + "/" + senderUid))
-        ]);
+        await update(ref(db), {
+          ["friend_request_status/" + senderUid + "/" + currentUser.uid]: { status: "rejected", targetUid: currentUser.uid, targetName: currentUserProfile?.name || "PrimeTalk user", updatedAt: serverTimestamp() },
+          ["friend_requests/" + currentUser.uid + "/" + senderUid]: null
+        });
         showToast("Request Rejected.");
       } catch (err) {
         console.error("PrimeTalk reject request failed:", err);
