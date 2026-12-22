@@ -4030,7 +4030,9 @@
       closeModal("whiteboard-modal");
     };
 
+    let galleryLoadToken = 0;
     window.switchGalleryTab = async function(category, evTarget) {
+      const loadToken = ++galleryLoadToken;
       document.querySelectorAll(".gallery-tab-btn").forEach(b => b.classList.remove("active"));
       if (evTarget?.classList) evTarget.classList.add("active");
       const grid = document.getElementById("shared-media-grid");
@@ -4057,11 +4059,31 @@
       if (isDemoMode) {
         Object.values(demoStore.messages).forEach(scan);
       } else if (currentUser) {
-        const [dmSnap, grpSnap] = await Promise.all([get(ref(db, "direct_messages")), get(ref(db, "group_messages"))]);
-        if (dmSnap.exists()) Object.entries(dmSnap.val()).forEach(([rId, msgs]) => { if (rId.includes(currentUser.uid)) scan(msgs); });
-        if (grpSnap.exists()) Object.entries(grpSnap.val()).forEach(([gId, msgs]) => { if (chatStateMap.has(`grp_${gId}`)) scan(msgs); });
+        // Read only rooms belonging to this user's chat list. Downloading the
+        // entire global direct_messages/group_messages trees makes the gallery
+        // progressively slower as the app grows.
+        const rooms = [];
+        for (const [mapKey, chat] of chatStateMap.entries()) {
+          if (mapKey.startsWith("dm_")) {
+            const peerUid = mapKey.slice(3);
+            const roomId = currentUser.uid < peerUid ? `${currentUser.uid}_${peerUid}` : `${peerUid}_${currentUser.uid}`;
+            rooms.push({ path: `direct_messages/${roomId}` });
+          } else if (mapKey.startsWith("grp_")) {
+            rooms.push({ path: `group_messages/${mapKey.slice(4)}` });
+          }
+        }
+        for (let i = 0; i < rooms.length; i += 6) {
+          if (loadToken !== galleryLoadToken) return;
+          const batch = rooms.slice(i, i + 6);
+          const results = await Promise.allSettled(batch.map(room => get(ref(db, room.path))));
+          results.forEach(result => {
+            if (result.status === "fulfilled") scan(result.value.val());
+            else console.warn("PrimeTalk gallery room load failed:", result.reason);
+          });
+        }
       }
 
+      if (loadToken !== galleryLoadToken) return;
       grid.innerHTML = items.length ? items.join("") : `<div class="empty-state-box" style="grid-column:span 2;">No ${escapeHTML(category)} stored in vault yet.</div>`;
     };
 
