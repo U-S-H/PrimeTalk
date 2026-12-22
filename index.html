@@ -3120,10 +3120,15 @@
             // Only fetch the full legacy profile when the compact directory has
             // not been backfilled yet. Normal chat-list loads avoid large avatars
             // and unrelated profile fields.
-            if (!friendUserSnap?.exists?.()) {
+            // Older compact directory entries may not contain an avatar.
+            // Fetch the legacy profile only when the thumbnail is missing.
+            if (!friendData.avatar) {
               try {
                 const legacyProfile = await primeTalkDbRead(get(ref(db, `users/${c.uid}`)), "Legacy friend profile lookup");
-                friendData = legacyProfile.exists() ? legacyProfile.val() : {};
+                if (legacyProfile.exists()) {
+                  const legacyData = legacyProfile.val() || {};
+                  friendData = { ...friendData, ...legacyData };
+                }
               } catch (error) {
                 console.warn("PrimeTalk legacy chat profile fallback failed:", error);
               }
@@ -3587,7 +3592,7 @@
         return true;
       }
       try {
-        const msgRef = await withDatabaseTimeout(push(ref(db, endpoint), { ...msgObj, timestamp: serverTimestamp() }), "Message send");
+        const msgRef = await primeTalkDbRead(push(ref(db, endpoint), { ...msgObj, timestamp: serverTimestamp() }), "Message send", 10000);
         if (disappearingTimerSec > 0) setTimeout(() => remove(ref(db, endpoint + "/" + msgRef.key)).catch(err => console.warn("Message expiry cleanup failed:", err)), disappearingTimerSec * 1000);
         return true;
       } catch (err) { console.error("PrimeTalk message send failed:", err); showToast("Message not sent: " + (err?.code || err?.message || "Check connection and database permissions."), "error"); return false; }
