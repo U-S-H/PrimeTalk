@@ -4353,9 +4353,14 @@
         };
         await searchWithTimeout(update(ref(db), updates), 10000, "Sending friend request");
         showToast("Request Sent to @" + (targetUsername || "user") + ".");
-        // Refresh relationship labels so Add Friend immediately becomes Request Sent.
-        const searchInput = document.getElementById("user-search-input") || document.getElementById("people-search-input");
-        if (searchInput?.value?.trim()) window.searchUsersDatabase(searchInput.value.trim());
+        // Refresh the actual PrimeTalk search field and bypass its short-lived
+        // result cache so the button changes from Add Friend to Request Sent.
+        const searchInput = document.getElementById("search-input-box");
+        const searchTerm = String(searchInput?.value || targetUsername || targetName || "").trim().toLowerCase().replace(/^@/, "");
+        if (searchTerm) {
+          userSearchCache.delete(searchTerm);
+          window.searchUsersDatabase(searchTerm);
+        }
       } catch (err) {
         console.error("PrimeTalk friend request failed:", err);
         showToast("Could not send friend request: " + (err?.code || err?.message || "Please try again."), "error");
