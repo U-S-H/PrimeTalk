@@ -9,7 +9,7 @@
   "start_url": "/PrimeTalk/",
   "theme_color": "#0b141a",
   "id": "primetalk.enterprise",
-  "description": "PrimeTalk Enterprise Secure Messenger and Video Conferencing Platform by Prime Solutions.",
+  "description": "PrimeTalk Enterprise messaging and video conferencing platform by Prime Solutions.",
   "lang": "en",
   "categories": [
     "business",
@@ -42,9 +42,9 @@
       ]
     },
     {
-      "name": "View Secure Chats",
+      "name": "View Chats",
       "short_name": "Chats",
-      "description": "Open your encrypted messages",
+      "description": "Open your chats",
       "url": "/PrimeTalk/#chats",
       "icons": [
         {
