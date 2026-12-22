@@ -1529,7 +1529,7 @@
         <h3><i class="fa-solid fa-terminal" style="color:var(--primary);"></i> Command Palette &amp; Slash Commands</h3>
         <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('command-palette-modal')"></i>
       </div>
-      <input type="text" id="cmd-palette-filter" placeholder="Search actions or type /clear, /mute, /call, /link, /removepin, /help..." oninput="renderCommandPaletteList(this.value)" style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--border-color); background:var(--sidebar-bg); color:var(--text-main); font-size:0.86rem; margin-bottom:10px; outline:none;" />
+      <input type="text" id="cmd-palette-filter" placeholder="Search actions or type /clear, /mute, /call, /removepin, /help..." oninput="renderCommandPaletteList(this.value)" style="width:100%; padding:10px 12px; border-radius:12px; border:1px solid var(--border-color); background:var(--sidebar-bg); color:var(--text-main); font-size:0.86rem; margin-bottom:10px; outline:none;" />
       <div id="cmd-palette-list" style="max-height:270px; overflow-y:auto;"></div>
     </div>
   </div>
@@ -1558,15 +1558,6 @@
   </div>
 
   <!-- Utility Modals -->
-  <div id="qr-encryption-modal" class="modal-overlay hidden">
-    <div class="modal-content" style="text-align:center;">
-      <h3 style="color:var(--primary); margin-bottom:10px;"><i class="fa-solid fa-qrcode"></i> Chat Session QR</h3>
-      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">This QR contains a session identifier only. It does not encrypt messages or verify identity.</p>
-      <div id="qrcode-container" style="background:#fff; padding:14px; border-radius:12px; display:inline-block; margin-bottom:14px;"></div>
-      <button type="button" class="btn btn-sm" style="width:100%;" onclick="closeModal('qr-encryption-modal')">Close</button>
-    </div>
-  </div>
-
   <div id="multi-room-modal" class="modal-overlay hidden">
     <div class="modal-content">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -2058,7 +2049,6 @@
             <button type="button" class="header-action-btn" title="Create Poll" onclick="promptCreateInteractivePoll()"><i class="fa-solid fa-square-poll-vertical"></i></button>
             <button type="button" class="header-action-btn" title="Report" onclick="promptReportMessage()"><i class="fa-solid fa-triangle-exclamation"></i></button>
             <button type="button" class="header-action-btn" title="Code / Notes" onclick="openWhiteboardModal()"><i class="fa-solid fa-code"></i></button>
-            <button type="button" class="header-action-btn" title="Verify QR" onclick="openQRCodeVerification()"><i class="fa-solid fa-qrcode"></i></button>
             <button type="button" class="header-action-btn" title="Search in Chat" onclick="toggleInChatSearch()"><i class="fa-solid fa-magnifying-glass"></i></button>
             <button type="button" class="header-action-btn" title="Audio Call" onclick="startWebRTCCall('audio')"><i class="fa-solid fa-phone"></i></button>
             <button type="button" class="header-action-btn" title="Video Call" onclick="startWebRTCCall('video')"><i class="fa-solid fa-video"></i></button>
@@ -2651,10 +2641,9 @@
     }
 
     const COMMAND_CATALOG = [
-      { label: "Show Slash Commands Help", cmd: "/help", action: () => showToast("Slash commands: /clear, /mute, /call, /link, /removepin, /help") },
+      { label: "Show Slash Commands Help", cmd: "/help", action: () => showToast("Slash commands: /clear, /mute, /call, /removepin, /help") },
       { label: "Remove / Disable Passcode PIN", cmd: "/removepin", action: () => { closeModal("command-palette-modal"); removePasscodeCompletely(); } },
       { label: "Start Audio Call", cmd: "/call", action: () => { closeModal("command-palette-modal"); startWebRTCCall("audio"); } },
-      { label: "Show Chat Session QR", cmd: "/link", action: () => { closeModal("command-palette-modal"); openQRCodeVerification(); } },
       { label: "Mute Chat Notifications", cmd: "/mute", action: () => { closeModal("command-palette-modal"); muteCurrentChatForHour(); } },
       { label: "Clear Current Chat Messages", cmd: "/clear", action: () => { closeModal("command-palette-modal"); clearCurrentChatMessages(); } },
       { label: "Open Chats Tab", cmd: "/chats", action: () => { switchNavTab("chats"); closeModal("command-palette-modal"); } },
@@ -3901,10 +3890,9 @@
 
       if (text === "/clear") { input.value = ""; handleTypingInput(); clearCurrentChatMessages(); return; }
       if (text === "/call") { input.value = ""; handleTypingInput(); startWebRTCCall("audio"); return; }
-      if (text === "/link") { input.value = ""; handleTypingInput(); openQRCodeVerification(); return; }
       if (text === "/removepin") { input.value = ""; handleTypingInput(); removePasscodeCompletely(); return; }
       if (text === "/mute") { input.value = ""; handleTypingInput(); muteCurrentChatForHour(); return; }
-      if (text === "/help") { input.value = ""; handleTypingInput(); showToast("Commands: /clear, /call, /link, /removepin, /mute, /help"); return; }
+      if (text === "/help") { input.value = ""; handleTypingInput(); showToast("Commands: /clear, /call, /removepin, /mute, /help"); return; }
 
       const delivered = await sendMsgPayload({ text, type: "text" });
       if (!delivered) return;
@@ -5691,43 +5679,6 @@
       }
       await writeAuditLog("REPORT_SUBMITTED", activeChatRoom.id, reason);
       showToast("Report submitted for moderation.");
-    };
-
-    let qrLibraryPromise = null;
-    function loadQrLibrary() {
-      if (typeof window.qrcode === "function") return Promise.resolve(window.qrcode);
-      if (!qrLibraryPromise) {
-        qrLibraryPromise = new Promise((resolve, reject) => {
-          const script = document.createElement("script");
-          script.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";
-          script.async = true;
-          script.onload = () => typeof window.qrcode === "function"
-            ? resolve(window.qrcode)
-            : reject(new Error("QR library did not initialize"));
-          script.onerror = () => {
-            qrLibraryPromise = null;
-            reject(new Error("QR library could not load"));
-          };
-          document.head.appendChild(script);
-        });
-      }
-      return qrLibraryPromise;
-    }
-
-    window.openQRCodeVerification = async function() {
-      openModal("qr-encryption-modal");
-      const container = document.getElementById("qrcode-container");
-      if (!container) return;
-      container.innerHTML = '<span style="color:#333;">Loading QR…</span>';
-      try {
-        const makeQrCode = await loadQrLibrary();
-        const qr = makeQrCode(0, "M");
-        qr.makeCode(`PRIMETALK_SESSION_${currentUser?.uid || "demo"}_${activeChatRoom?.id || "global"}`);
-        container.innerHTML = qr.createImgTag(5);
-      } catch (error) {
-        console.warn("PrimeTalk QR library failed to load:", error);
-        container.textContent = "QR code unavailable. Check your connection and try again.";
-      }
     };
 
     window.exportChatHistory = async function(format = "json") {
