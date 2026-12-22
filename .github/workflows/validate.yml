@@ -36,3 +36,13 @@ jobs:
           Path("/tmp/primetalk-module.mjs").write_text(source[start:end], encoding="utf-8")
           PY
           node --check /tmp/primetalk-module.mjs
+          node --check sw.js
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+          assert manifest.get("name") and manifest.get("start_url") and manifest.get("icons"), "PWA manifest is missing required fields"
+          source = Path("index.html").read_text(encoding="utf-8")
+          assert "apis.issac.workers.dev/chat" not in source, "Unverified third-party AI endpoint must not receive chat content"
+          print("PrimeTalk module, service worker, manifest and privacy checks passed")
+          PY
