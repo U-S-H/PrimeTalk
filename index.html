@@ -3316,26 +3316,30 @@
             <button type="button" class="btn btn-sm" style="width:100%; margin-bottom:4px; background:var(--sidebar-bg); border:1px solid var(--border-color);" onclick="votePollOption('${roomId}', '${key}', 0, '${msgEndpoint}')">1️⃣ ${escapeHTML(opts[0])}</button>
             <button type="button" class="btn btn-sm" style="width:100%; background:var(--sidebar-bg); border:1px solid var(--border-color);" onclick="votePollOption('${roomId}', '${key}', 1, '${msgEndpoint}')">2️⃣ ${escapeHTML(opts[1])}</button>`;
         } else if (m.type === "round_video") {
-          content = `
+          const videoUrl = safeMediaUrl(m.mediaUrl, "video");
+          content = videoUrl ? `
             <div style="width:170px; height:170px; border-radius:50%; overflow:hidden; border:3px solid var(--primary); background:#000;">
-              <video src="${m.mediaUrl}" controls autoplay loop style="width:100%; height:100%; object-fit:cover;"></video>
+              <video src="${escapeHTML(videoUrl)}" controls playsinline loop style="width:100%; height:100%; object-fit:cover;"></video>
             </div>
-            <div style="font-size:0.74rem; margin-top:4px; text-align:center;">📹 Round Video Note</div>`;
+            <div style="font-size:0.74rem; margin-top:4px; text-align:center;">📹 Round Video Note</div>`
+            : '<span class="empty-state-box">Video unavailable</span>';
         } else if (m.type === "image") {
           const imageUrl = safeMediaUrl(m.mediaUrl, "image");
           content = imageUrl
             ? `<img src="${escapeHTML(imageUrl)}" onclick="openMediaLightbox(${jsStringArg(imageUrl)})" style="max-width:100%; border-radius:10px; display:block; margin-bottom:4px; cursor:pointer;" /><span style="font-size:0.85rem;">${formattedText}</span>`
             : `<span class="empty-state-box">Image unavailable</span><span style="font-size:0.85rem;">${formattedText}</span>`;
         } else if (m.type === "audio") {
-          content = `
+          const audioUrl = safeMediaUrl(m.mediaUrl, "audio");
+          content = audioUrl ? `
             <div style="display:flex; flex-direction:column; gap:6px; min-width:190px;">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span style="font-size:0.7rem; color:var(--text-muted);">Voice Note</span>
                 <button type="button" class="voice-speed-btn" id="speed-btn-${key}" onclick="cycleVoiceSpeed('${key}')">1x</button>
               </div>
-              <audio controls src="${m.mediaUrl}" id="audio-${key}" ontimeupdate="updateVoiceProgress('${key}')" style="width:180px; height:32px;"></audio>
+              <audio controls preload="none" src="${escapeHTML(audioUrl)}" id="audio-${key}" ontimeupdate="updateVoiceProgress('${key}')" style="width:180px; height:32px;"></audio>
               <div class="voice-progress-wrap"><div class="voice-progress-fill" id="progress-${key}"></div></div>
-            </div>`;
+            </div>`
+            : '<span class="empty-state-box">Voice note unavailable</span>';
         }
 
         const tally = {};
@@ -3343,7 +3347,7 @@
           Object.values(m.reactions).forEach(em => { tally[em] = (tally[em] || 0) + 1; });
         }
         const reactionsHtml = Object.keys(tally).length
-          ? `<div class="msg-reactions-bar">${Object.entries(tally).map(([em, cnt]) => `<span class="reaction-chip" onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '${em}')">${em} ${cnt}</span>`).join("")}</div>`
+          ? `<div class="msg-reactions-bar">${Object.entries(tally).map(([em, cnt]) => `<span class="reaction-chip" onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', ${jsStringArg(em)})">${em} ${cnt}</span>`).join("")}</div>`
           : "";
 
         const quickReactHtml = `
@@ -3368,7 +3372,7 @@
             <span style="cursor:pointer;" onclick="pinChatMessageBanner('${roomId}', ${jsStringArg(m.text || "")})">Pin</span>`;
         if (isMe) {
           actionsHtml += `
-            <span style="cursor:pointer;" onclick="editMessagePrompt('${roomId}', '${key}', '${msgEndpoint}', '${escapeHTML(m.text || "")}')">Edit</span>
+            <span style="cursor:pointer;" onclick="editMessagePrompt('${roomId}', '${key}', '${msgEndpoint}', ${jsStringArg(m.text || "")})">Edit</span>
             <span style="cursor:pointer; color:var(--danger);" onclick="deleteMessage('${roomId}', '${key}', '${msgEndpoint}')">Delete</span>`;
         }
         actionsHtml += "</div>";
