@@ -2008,7 +2008,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-    import { getFirestore, collection, getDocs, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, getDocs, doc, setDoc, deleteField } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBdthYAmw8h_buzaeijMzzoUkZI-fKnvBY",
@@ -2035,6 +2035,7 @@
       // into the directory. The full image remains only on the user profile.
       const directoryProfile = {
         uid: profile.uid,
+        avatar: deleteField(),
         name: profile.name || "",
         username: profile.username || profile.userName || "",
         accountType: profile.accountType || "personal",
