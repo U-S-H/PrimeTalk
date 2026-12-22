@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "primetalk-shell-";
-const CACHE_NAME = "primetalk-shell-v8";
+const CACHE_NAME = "primetalk-shell-v9";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -24,35 +24,39 @@ self.addEventListener("activate", event => {
   );
 });
 
+async function refreshCache(request, cache) {
+  try {
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone());
+    return response;
+  } catch (error) {
+    return null;
+  }
+}
+
 self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then(response => {
-          if (response.ok) {
-            const copy = response.clone();
-            event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy)));
-          }
-          return response;
-        })
-        .catch(() => caches.match("./index.html"))
-    );
-    return;
-  }
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request, { ignoreSearch: request.mode === "navigate" });
+    const update = refreshCache(request, cache);
 
-  event.respondWith(
-    fetch(request)
-      .then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(request, copy)));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request))
-  );
+    // Return the cached app shell immediately on slow connections, while
+    // refreshing it in the background for the next visit.
+    if (cached) {
+      event.waitUntil(update);
+      return cached;
+    }
+
+    const fresh = await update;
+    if (fresh) return fresh;
+    if (request.mode === "navigate") {
+      const shell = await cache.match("./index.html");
+      if (shell) return shell;
+    }
+    return new Response("Offline", { status: 503, statusText: "Offline" });
+  })());
 });
