@@ -10,7 +10,6 @@
   <link rel="apple-touch-icon" href="./192.png" />
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 
   <style>
     :root {
@@ -5694,13 +5693,41 @@
       showToast("Report submitted for moderation.");
     };
 
-    window.openQRCodeVerification = function() {
+    let qrLibraryPromise = null;
+    function loadQrLibrary() {
+      if (typeof window.qrcode === "function") return Promise.resolve(window.qrcode);
+      if (!qrLibraryPromise) {
+        qrLibraryPromise = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";
+          script.async = true;
+          script.onload = () => typeof window.qrcode === "function"
+            ? resolve(window.qrcode)
+            : reject(new Error("QR library did not initialize"));
+          script.onerror = () => {
+            qrLibraryPromise = null;
+            reject(new Error("QR library could not load"));
+          };
+          document.head.appendChild(script);
+        });
+      }
+      return qrLibraryPromise;
+    }
+
+    window.openQRCodeVerification = async function() {
       openModal("qr-encryption-modal");
       const container = document.getElementById("qrcode-container");
-      container.innerHTML = "";
-      const qr = qrcode(0, "M");
-      qr.makeCode(`PRIMETALK_SESSION_${currentUser?.uid || "demo"}_${activeChatRoom?.id || "global"}`);
-      container.innerHTML = qr.createImgTag(5);
+      if (!container) return;
+      container.innerHTML = '<span style="color:#333;">Loading QR…</span>';
+      try {
+        const makeQrCode = await loadQrLibrary();
+        const qr = makeQrCode(0, "M");
+        qr.makeCode(`PRIMETALK_SESSION_${currentUser?.uid || "demo"}_${activeChatRoom?.id || "global"}`);
+        container.innerHTML = qr.createImgTag(5);
+      } catch (error) {
+        console.warn("PrimeTalk QR library failed to load:", error);
+        container.textContent = "QR code unavailable. Check your connection and try again.";
+      }
     };
 
     window.exportChatHistory = async function(format = "json") {
