@@ -2224,12 +2224,20 @@
       if (/^https?:\/\//i.test(sourceAvatar)) {
         directoryAvatar = sourceAvatar;
       } else if (sourceAvatar.startsWith("data:image/")) {
-        try {
-          const thumbnail = await compressImageDataUrl(sourceAvatar, 96, 0.55);
-          if (thumbnail.startsWith("data:image/") && thumbnail.length <= 24000) directoryAvatar = thumbnail;
-        } catch (error) {
-          console.warn("PrimeTalk search avatar thumbnail could not be prepared:", error);
+        // Public directory thumbnails must stay small enough for RTDB and search.
+        // Retry at smaller dimensions/quality instead of silently publishing an empty avatar.
+        for (const [size, quality] of [[96, 0.55], [72, 0.45], [48, 0.35]]) {
+          try {
+            const thumbnail = await compressImageDataUrl(sourceAvatar, size, quality);
+            if (thumbnail.startsWith("data:image/") && thumbnail.length <= 24000) {
+              directoryAvatar = thumbnail;
+              break;
+            }
+          } catch (error) {
+            console.warn("PrimeTalk search avatar thumbnail attempt failed:", error);
+          }
         }
+        if (!directoryAvatar && sourceAvatar.length <= 24000) directoryAvatar = sourceAvatar;
       }
       const directoryProfile = {
         uid: profile.uid,
@@ -3379,7 +3387,7 @@
               username: String(c.username || friendData.username || friendData.userName || existing.username || "user"),
               isGroup: false,
               isPinned: Boolean(pinSnap?.exists?.()),
-              avatar: friendData.avatar || "",
+              avatar: friendData.avatar || existing.avatar || c.avatar || "",
               vipFrame: friendData.vipFrame || "",
               badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
               isOnline: existing.isOnline || false,
@@ -3387,22 +3395,8 @@
             });
             // Do not delay the entire chat list for profile or membership requests.
             renderUnifiedChatsList();
-            if (!friendData.name || !friendData.avatar) {
-              primeTalkDbRead(get(ref(db, "users/" + c.uid)), "Legacy friend profile lookup").then(legacyProfile => {
-                if (!legacyProfile.exists() || currentUser?.uid !== sessionUid || loadToken !== directChatsLoadToken) return;
-                const legacyData = legacyProfile.val() || {};
-                const target = chatStateMap.get(mapKey);
-                if (!target) return;
-                target.name = String(c.name || legacyData.name || legacyData.displayName || target.name);
-                target.username = String(c.username || legacyData.username || legacyData.userName || target.username);
-                target.avatar = legacyData.avatar || target.avatar || "";
-                target.vipFrame = legacyData.vipFrame || target.vipFrame || "";
-                target.badgesHtml = (legacyData.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' : "") +
-                  (legacyData.isVip ? ' <span class="vip-level-badge">LVL ' + (legacyData.vipLevel || 1) + '</span>' : "") +
-                  (legacyData.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "");
-                renderUnifiedChatsList();
-              }).catch(error => console.warn("PrimeTalk legacy chat profile fallback failed:", error));
-            }
+            // Other users’ private users/{uid} records are not readable under the
+            // existing rules. Public profile thumbnails come from user_directory.
             // Request acceptance already creates this membership; repair old links
             // in the background without blocking contact rendering.
             set(ref(db, "direct_chat_members/" + roomId + "/" + sessionUid), c.uid)
@@ -3506,11 +3500,16 @@
         document.getElementById("active-chat-status").innerHTML = '<span style="color:var(--accent-badge); font-weight:600;">● Online</span>';
       } else {
         try {
-          let targetSnap = await primeTalkDbRead(get(ref(db, `user_directory/${id}`)), "Friend profile lookup", 2500);
-          // Legacy fallback keeps older accounts visible until their compact
-          // profile is created by the next successful login/profile sync.
-          if (!targetSnap.exists()) targetSnap = await primeTalkDbRead(get(ref(db, `users/${id}`)), "Legacy friend profile lookup", 2500);
-          const targetData = targetSnap.exists() ? targetSnap.val() : {};
+          const targetSnap = await primeTalkDbRead(get(ref(db, `user_directory/${id}`)), "Friend profile lookup", 2500);
+          // Do not read another user's private users/{uid} record. Reuse the
+          // accepted-contact cache while their public directory thumbnail syncs.
+          const directoryData = targetSnap.exists() ? (targetSnap.val() || {}) : {};
+          const cachedContact = chatStateMap.get(mapKey) || {};
+          const targetData = {
+            ...cachedContact,
+            ...directoryData,
+            avatar: directoryData.avatar || cachedContact.avatar || ""
+          };
           if (openToken !== activeChatOpenToken) return;
           const avHtml = targetData.avatar ? `${safeAvatarHtml(targetData.avatar, name)}` : name.substring(0, 2).toUpperCase();
           document.getElementById("active-chat-avatar").innerHTML = `${avHtml}<div id="active-dot" class="online-dot offline-dot"></div>`;
@@ -3932,6 +3931,28 @@
       }
     };
 
+    async function ensureDirectChatMembership(roomId, peerUid) {
+      const uid = currentUser?.uid;
+      if (!uid || !peerUid || uid === peerUid) throw new Error("Invalid direct-chat participants.");
+      // Existing rules permit a user to read their own accepted contact and
+      // create only their own canonical membership entry for that contact.
+      const acceptedSnap = await primeTalkDbRead(
+        get(ref(db, `accepted_chats/${uid}/${peerUid}`)),
+        "Accepted contact verification",
+        5000
+      );
+      if (!acceptedSnap.exists()) throw new Error("This person is not in your accepted contacts.");
+      const membershipRef = ref(db, `direct_chat_members/${roomId}/${uid}`);
+      const memberSnap = await primeTalkDbRead(get(membershipRef), "Chat access check", 5000);
+      if (!memberSnap.exists() || memberSnap.val() !== peerUid) {
+        await set(membershipRef, peerUid);
+      }
+      const verifiedSnap = await primeTalkDbRead(get(membershipRef), "Chat access confirmation", 5000);
+      if (!verifiedSnap.exists() || verifiedSnap.val() !== peerUid) {
+        throw new Error("Firebase did not confirm direct-chat membership.");
+      }
+    }
+
     async function sendMsgPayload(payload) {
       if (!activeChatRoom) { showToast("Open a chat before sending a message.", "error"); return false; }
       const room = { ...activeChatRoom };
@@ -3954,7 +3975,13 @@
       const existingCached = readCachedMessages(roomId) || {};
       renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, existingCached), room.isGroup, room.name, false);
 
+      let sendStage = "message write";
       try {
+        if (!room.isGroup) {
+          sendStage = "chat access verification";
+          await ensureDirectChatMembership(roomId, room.id);
+          sendStage = "message write";
+        }
         const newMsgRef = push(ref(db, endpoint));
         const clientTs = Date.now();
         // Wait for Firebase acknowledgement instead of racing a local timeout: a timed-out write may still reach the server and cause duplicate retries.
@@ -3970,11 +3997,17 @@
       } catch (err) {
         console.error("PrimeTalk message send failed:", err);
         pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
+        if (activeChatRoom && activeChatRoom.id === room.id && Boolean(activeChatRoom.isGroup) === Boolean(room.isGroup)) {
+          renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), room.isGroup, room.name, true);
+        }
         const code = err?.code || "";
-        if (code === "PERMISSION_DENIED" || String(err?.message || "").toLowerCase().includes("permission_denied")) {
-          showToast("Message blocked by Firebase RTDB rules (PERMISSION_DENIED). Check direct_messages/group_messages rules.", "error");
+        const detail = err?.message || code || "Connection error";
+        if (sendStage === "chat access verification") {
+          showToast("Chat access could not be confirmed: " + detail, "error");
+        } else if (code === "PERMISSION_DENIED" || String(detail).toLowerCase().includes("permission_denied")) {
+          showToast("Firebase denied the message write (PERMISSION_DENIED). Chat access was checked first; existing Firebase rules were not changed.", "error");
         } else {
-          showToast("Message send failed: " + (code || err?.message || "Connection error"), "error");
+          showToast("Message send failed: " + detail, "error");
         }
         return false;
       }
