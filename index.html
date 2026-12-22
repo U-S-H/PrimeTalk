@@ -1500,8 +1500,8 @@
 
   <div id="qr-encryption-modal" class="modal-overlay hidden">
     <div class="modal-content" style="text-align:center;">
-      <h3 style="color:var(--primary); margin-bottom:10px;"><i class="fa-solid fa-qrcode"></i> E2EE QR Key Verification</h3>
-      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">Verify end-to-end session security code:</p>
+      <h3 style="color:var(--primary); margin-bottom:10px;"><i class="fa-solid fa-qrcode"></i> Chat Session QR</h3>
+      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">This QR contains a session identifier only. It does not encrypt messages or verify identity.</p>
       <div id="qrcode-container" style="background:#fff; padding:14px; border-radius:12px; display:inline-block; margin-bottom:14px;"></div>
       <button type="button" class="btn btn-sm" style="width:100%;" onclick="closeModal('qr-encryption-modal')">Close</button>
     </div>
@@ -2417,7 +2417,7 @@
       { label: "Show Slash Commands Help", cmd: "/help", action: () => showToast("Slash commands: /clear, /mute, /call, /link, /removepin, /help") },
       { label: "Remove / Disable Passcode PIN", cmd: "/removepin", action: () => { closeModal("command-palette-modal"); removePasscodeCompletely(); } },
       { label: "Start Audio Call", cmd: "/call", action: () => { closeModal("command-palette-modal"); startWebRTCCall("audio"); } },
-      { label: "Share E2EE QR Key", cmd: "/link", action: () => { closeModal("command-palette-modal"); openQRCodeVerification(); } },
+      { label: "Show Chat Session QR", cmd: "/link", action: () => { closeModal("command-palette-modal"); openQRCodeVerification(); } },
       { label: "Mute Chat Notifications", cmd: "/mute", action: () => { closeModal("command-palette-modal"); muteCurrentChatForHour(); } },
       { label: "Clear Current Chat Messages", cmd: "/clear", action: () => { closeModal("command-palette-modal"); clearCurrentChatMessages(); } },
       { label: "Open Chats Tab", cmd: "/chats", action: () => { switchNavTab("chats"); closeModal("command-palette-modal"); } },
@@ -5200,7 +5200,7 @@
       const container = document.getElementById("qrcode-container");
       container.innerHTML = "";
       const qr = qrcode(0, "M");
-      qr.makeCode(`PRIMETALK_V6_E2EE_${currentUser?.uid || "demo"}_${activeChatRoom?.id || "global"}`);
+      qr.makeCode(`PRIMETALK_SESSION_${currentUser?.uid || "demo"}_${activeChatRoom?.id || "global"}`);
       container.innerHTML = qr.createImgTag(5);
     };
 
