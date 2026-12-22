@@ -2265,6 +2265,17 @@
       return "";
     }
 
+    function safeAvatarHtml(value, fallback = "U") {
+      const avatarUrl = safeMediaUrl(value, "image");
+      return avatarUrl
+        ? `<img src="${escapeHTML(avatarUrl)}" alt="" loading="lazy" />`
+        : escapeHTML(String(fallback || "U").substring(0, 2).toUpperCase());
+    }
+
+    function safeVipFrame(value) {
+      return ["frame-gold", "frame-diamond", "frame-fire"].includes(String(value || "")) ? String(value) : "";
+    }
+
     window.showToast = function(message, type = "info") {
       const container = document.getElementById("pt-toast-container");
       if (!container) return;
@@ -2590,7 +2601,7 @@
 
       document.getElementById("profile-page-name").innerHTML = `${escapeHTML(currentUserProfile.name)} <i class="fa-solid fa-circle-check vip-blue-tick"></i> <span class="vip-level-badge">LVL 2</span> <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>`;
       document.getElementById("profile-page-username").innerText = `@${currentUserProfile.username}`;
-      document.getElementById("profile-page-avatar").innerHTML = `<img src="${currentUserProfile.avatar}" />`;
+      document.getElementById("profile-page-avatar").innerHTML = `${safeAvatarHtml(currentUserProfile.avatar, currentUserProfile.name)}`;
       document.getElementById("edit-profile-name").value = currentUserProfile.name;
       document.getElementById("user-bio-input").value = currentUserProfile.bio;
 
@@ -2682,7 +2693,7 @@
             document.getElementById("profile-page-name").innerHTML = escapeHTML(currentUserProfile.name) + blueTick + levelBadge + bizBadge;
             document.getElementById("profile-page-username").innerText = `@${currentUserProfile.username}`;
             if (currentUserProfile.avatar) {
-              document.getElementById("profile-page-avatar").innerHTML = `<img src="${currentUserProfile.avatar}" />`;
+              document.getElementById("profile-page-avatar").innerHTML = `${safeAvatarHtml(currentUserProfile.avatar, currentUserProfile.name)}`;
             } else {
               document.getElementById("profile-page-avatar").innerText = currentUserProfile.name.substring(0, 2).toUpperCase();
             }
@@ -2906,7 +2917,7 @@
       reader.onload = async ev => {
         const compressed = await compressImageDataUrl(ev.target.result, 360, 0.68);
         currentUserProfile.avatar = compressed;
-        document.getElementById("profile-page-avatar").innerHTML = `<img src="${compressed}" />`;
+        document.getElementById("profile-page-avatar").innerHTML = `${safeAvatarHtml(compressed, currentUserProfile.name)}`;
         if (!isDemoMode) {
           await update(ref(db, `users/${currentUser.uid}`), { avatar: compressed });
           await syncUserDirectoryProfile(currentUserProfile);
@@ -2992,7 +3003,7 @@
         const pinIcon = item.isPinned ? '<i class="fa-solid fa-thumbtack" style="color:var(--primary); font-size:0.74rem; margin-left:5px;"></i>' : "";
         const draftPrefix = item.hasDraft ? '<span class="draft-tag">[Draft]</span>' : "";
         if (item.isGroup) {
-          const gAvatar = item.avatar ? `<img src="${item.avatar}" />` : '<i class="fa-solid fa-users"></i>';
+          const gAvatar = item.avatar ? `${safeAvatarHtml(item.avatar, item.name)}` : '<i class="fa-solid fa-users"></i>';
           return `
             <div class="chat-item" onclick="openActiveChat('${item.id}', '${escapeHTML(item.name)}', true)">
               <div class="avatar-container"><div class="avatar" style="background:#3b82f6;">${gAvatar}</div></div>
@@ -3005,11 +3016,11 @@
               </div>
             </div>`;
         }
-        const fAvatar = item.avatar ? `<img src="${item.avatar}" />` : item.name.substring(0, 2).toUpperCase();
+        const fAvatar = item.avatar ? `${safeAvatarHtml(item.avatar, item.name)}` : item.name.substring(0, 2).toUpperCase();
         const onlineClass = item.isOnline ? "" : "offline-dot";
         return `
           <div class="chat-item" onclick="openActiveChat('${item.id}', '${escapeHTML(item.name)}', false)">
-            <div class="avatar-container ${item.vipFrame || ""}">
+            <div class="avatar-container ${safeVipFrame(item.vipFrame)}">
               <div class="avatar" style="background:#25d366;">
                 ${fAvatar}
                 <div id="chat-dot-${item.id}" class="online-dot ${onlineClass}"></div>
@@ -3183,17 +3194,17 @@
         document.getElementById("active-chat-avatar-wrapper").className = "avatar-container";
       } else if (isDemoMode && demoStore.users[id]) {
         const u = demoStore.users[id];
-        document.getElementById("active-chat-avatar").innerHTML = `${u.avatar ? `<img src="${u.avatar}" />` : name.substring(0, 2).toUpperCase()}<div id="active-dot" class="online-dot"></div>`;
-        document.getElementById("active-chat-avatar-wrapper").className = `avatar-container ${u.vipFrame || ""}`;
+        document.getElementById("active-chat-avatar").innerHTML = `${u.avatar ? `${safeAvatarHtml(u.avatar, name)}` : name.substring(0, 2).toUpperCase()}<div id="active-dot" class="online-dot"></div>`;
+        document.getElementById("active-chat-avatar-wrapper").className = `avatar-container ${safeVipFrame(u.vipFrame)}`;
         document.getElementById("active-chat-status").innerHTML = '<span style="color:var(--accent-badge); font-weight:600;">● Online</span>';
       } else {
         try {
           const targetSnap = await get(ref(db, `users/${id}`));
           const targetData = targetSnap.exists() ? targetSnap.val() : {};
           if (openToken !== activeChatOpenToken) return;
-          const avHtml = targetData.avatar ? `<img src="${targetData.avatar}" />` : name.substring(0, 2).toUpperCase();
+          const avHtml = targetData.avatar ? `${safeAvatarHtml(targetData.avatar, name)}` : name.substring(0, 2).toUpperCase();
           document.getElementById("active-chat-avatar").innerHTML = `${avHtml}<div id="active-dot" class="online-dot offline-dot"></div>`;
-          document.getElementById("active-chat-avatar-wrapper").className = `avatar-container ${targetData.vipFrame || ""}`;
+          document.getElementById("active-chat-avatar-wrapper").className = `avatar-container ${safeVipFrame(targetData.vipFrame)}`;
           activeChatUnsubscribers.push(onValue(ref(db, `status/${id}`), sSnap => {
             const st = sSnap.val();
             const statusEl = document.getElementById("active-chat-status");
