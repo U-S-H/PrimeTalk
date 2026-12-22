@@ -4157,20 +4157,42 @@
         if (!targetUid || !currentUser?.uid || targetUid === currentUser.uid) throw new Error("You cannot send a request to this account.");
         if (isDemoMode) { showToast("Demo request sent to @" + targetUsername + "."); return; }
         if (!currentUserProfile?.name || !currentUserProfile?.username) throw new Error("Your profile is incomplete. Please finish profile setup first.");
+
+        // Bound the preflight reads so a stalled RTDB connection cannot leave
+        // the Add Friend action spinning without feedback.
         const [friendSnap, outgoingSnap, incomingSnap] = await Promise.all([
-          get(ref(db, "accepted_chats/" + currentUser.uid + "/" + targetUid)),
-          get(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid)),
-          get(ref(db, "friend_requests/" + currentUser.uid + "/" + targetUid))
+          searchWithTimeout(get(ref(db, "accepted_chats/" + currentUser.uid + "/" + targetUid)), 5000, "Friend check"),
+          searchWithTimeout(get(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid)), 5000, "Outgoing request check"),
+          searchWithTimeout(get(ref(db, "friend_requests/" + currentUser.uid + "/" + targetUid)), 5000, "Incoming request check")
         ]);
         if (friendSnap.exists()) { showToast("You are already connected with this user."); return; }
         if (outgoingSnap.exists()) { showToast("Friend request already sent."); return; }
         if (incomingSnap.exists()) { showToast("This user has already requested you. Open Requests to accept."); return; }
-        const requestData = { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username, avatar: currentUserProfile.avatar || "", timestamp: serverTimestamp(), status: "pending" };
-        await Promise.all([
-          set(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid), requestData),
-          set(ref(db, "friend_request_status/" + currentUser.uid + "/" + targetUid), { status: "pending", targetUid, targetName: targetName || "PrimeTalk user", targetUsername: targetUsername || "user", updatedAt: serverTimestamp() })
-        ]);
+
+        const requestData = {
+          uid: currentUser.uid,
+          name: currentUserProfile.name,
+          username: currentUserProfile.username,
+          avatar: currentUserProfile.avatar || "",
+          timestamp: serverTimestamp(),
+          status: "pending"
+        };
+        // A single multi-location update writes both sides together. This
+        // prevents one path succeeding while the other silently fails.
+        const updates = {};
+        updates["friend_requests/" + targetUid + "/" + currentUser.uid] = requestData;
+        updates["friend_request_status/" + currentUser.uid + "/" + targetUid] = {
+          status: "pending",
+          targetUid,
+          targetName: targetName || "PrimeTalk user",
+          targetUsername: targetUsername || "user",
+          updatedAt: serverTimestamp()
+        };
+        await searchWithTimeout(update(ref(db), updates), 10000, "Sending friend request");
         showToast("Request Sent to @" + (targetUsername || "user") + ".");
+        // Refresh relationship labels so Add Friend immediately becomes Request Sent.
+        const searchInput = document.getElementById("user-search-input") || document.getElementById("people-search-input");
+        if (searchInput?.value?.trim()) window.searchUsersDatabase(searchInput.value.trim());
       } catch (err) {
         console.error("PrimeTalk friend request failed:", err);
         showToast("Could not send friend request: " + (err?.code || err?.message || "Please try again."), "error");
