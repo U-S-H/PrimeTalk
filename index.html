@@ -2008,7 +2008,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-    import { getFirestore, collection, getDocs, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, getDocs, doc, setDoc, query as firestoreQuery, orderBy, startAt, endAt, limit as firestoreLimit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBdthYAmw8h_buzaeijMzzoUkZI-fKnvBY",
@@ -2037,6 +2037,8 @@
         uid: profile.uid,
         name: profile.name || "",
         username: profile.username || profile.userName || "",
+        searchName: String(profile.name || "").trim().toLowerCase(),
+        searchUsername: String(profile.username || profile.userName || "").trim().toLowerCase().replace(/^@/, ""),
         accountType: profile.accountType || "personal",
         isVip: Boolean(profile.isVip),
         vipLevel: Number(profile.vipLevel || 0),
@@ -3933,64 +3935,44 @@
     const userSearchForm = document.getElementById("user-search-form");
     const userSearchInput = document.getElementById("search-input-box");
     let userSearchDebounce = null;
+    const userSearchCache = new Map();
     userSearchForm?.addEventListener("submit", event => {
       event.preventDefault();
       if (userSearchDebounce) clearTimeout(userSearchDebounce);
       window.searchUsersDatabase(userSearchInput?.value || "");
     });
-    // Live discovery: even a single character/digit filters the registered-user list.
     userSearchInput?.addEventListener("input", () => {
       if (userSearchDebounce) clearTimeout(userSearchDebounce);
-      const query = userSearchInput.value || "";
-      if (!query.trim()) {
+      const queryText = userSearchInput.value || "";
+      if (!queryText.trim()) {
         window.searchUsersDatabase("");
         return;
       }
-      userSearchDebounce = setTimeout(() => {
-        window.searchUsersDatabase(query);
-      }, 350);
+      userSearchDebounce = setTimeout(() => window.searchUsersDatabase(queryText), 180);
     });
 
-    function withDatabaseTimeout(promise, label, timeoutMs = 12000) {
-      let timer;
-      return Promise.race([
-        promise,
-        new Promise((_, reject) => {
-          timer = setTimeout(() => reject(new Error(label + " timed out. Check your connection and Firebase Realtime Database access.")), timeoutMs);
-        })
-      ]).finally(() => clearTimeout(timer));
-    }
-
     window.__ptUserSearchToken = 0;
-    window.__ptDirectoryCache = null;
-    window.__ptDirectoryPromise = null;
     const friendStatusCache = new Map();
 
-    async function loadUserDirectoryOnce() {
-      if (window.__ptDirectoryCache) return window.__ptDirectoryCache;
-      if (window.__ptDirectoryPromise) return window.__ptDirectoryPromise;
-      window.__ptDirectoryPromise = (async () => {
-        const reads = await Promise.allSettled([
-          withDatabaseTimeout(getDocs(collection(firestore, "userDirectory")), "Firestore user search"),
-          withDatabaseTimeout(get(ref(db, "user_directory")), "Realtime Database user search")
-        ]);
-        const byUid = new Map();
-        if (reads[0].status === "fulfilled") {
-          reads[0].value.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }));
-        } else console.warn("PrimeTalk Firestore directory unavailable:", reads[0].reason);
-        if (reads[1].status === "fulfilled" && reads[1].value.exists()) {
-          reads[1].value.forEach(child => {
-            const uid = child.key;
-            byUid.set(uid, { ...(byUid.get(uid) || {}), ...child.val(), uid });
-          });
-        } else if (reads[1].status === "rejected") console.warn("PrimeTalk RTDB directory unavailable:", reads[1].reason);
-        if (reads.every(item => item.status === "rejected")) {
-          throw new Error("User directory is unavailable. Please check your connection and Firebase access.");
-        }
-        window.__ptDirectoryCache = Array.from(byUid.values());
-        return window.__ptDirectoryCache;
-      })().finally(() => { window.__ptDirectoryPromise = null; });
-      return window.__ptDirectoryPromise;
+    async function loadMatchingUserDirectory(term) {
+      const cached = userSearchCache.get(term);
+      if (cached) return cached;
+      const usersRef = collection(firestore, "userDirectory");
+      const legacyNameTerm = term.charAt(0).toUpperCase() + term.slice(1);
+      const [usernameSnap, nameSnap, legacyUsernameSnap, legacyNameSnap] = await Promise.all([
+        getDocs(firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
+        getDocs(firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
+        getDocs(firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
+        getDocs(firestoreQuery(usersRef, orderBy("name"), startAt(legacyNameTerm), endAt(legacyNameTerm + "\uf8ff"), firestoreLimit(40)))
+      ]);
+      const byUid = new Map();
+      [usernameSnap, nameSnap, legacyUsernameSnap, legacyNameSnap].forEach(snapshot =>
+        snapshot.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }))
+      );
+      const matches = Array.from(byUid.values()).slice(0, 40);
+      userSearchCache.set(term, matches);
+      if (userSearchCache.size > 30) userSearchCache.delete(userSearchCache.keys().next().value);
+      return matches;
     }
 
     window.searchUsersDatabase = async function(keyword) {
@@ -4004,52 +3986,55 @@
       }
       container.innerHTML = '<div class="empty-state-box"><i class="fa-solid fa-spinner fa-spin"></i><span>Searching users…</span></div>';
       try {
-        let users = isDemoMode
-          ? Object.values(demoStore.users || {})
-          : await loadUserDirectoryOnce();
         if (!isDemoMode && (!currentUser?.uid || !currentUserProfile)) {
           throw new Error("Please sign in and complete your profile before searching.");
         }
+        let matches;
+        if (isDemoMode) {
+          matches = Object.values(demoStore.users || {}).filter(user => {
+            const username = String(user.username || user.userName || "").toLowerCase().replace(/^@/, "");
+            const name = String(user.name || user.displayName || "").toLowerCase();
+            return username.includes(q) || name.includes(q);
+          }).slice(0, 40);
+        } else {
+          matches = await loadMatchingUserDirectory(q);
+        }
         if (token !== window.__ptUserSearchToken) return;
-        const matches = users.filter(user => {
-          const uid = String(user.uid || "");
-          const username = String(user.username || user.userName || "").toLowerCase().replace(/^@/, "");
-          const name = String(user.name || user.displayName || "").toLowerCase();
-          return uid && uid !== currentUser?.uid && uid !== "demo_user" &&
-            (username.includes(q) || name.includes(q));
-        }).slice(0, 40);
-
+        matches = matches.filter(user => String(user.uid || "") !== currentUser?.uid && String(user.uid || "") !== "demo_user");
         if (!matches.length) {
           container.innerHTML = '<div class="empty-state-box">No users found. Try another name or username.</div>';
           return;
         }
 
-        const renderedUsers = await Promise.all(matches.map(async user => {
+        // Fetch relationship maps once, not three requests for every visible user.
+        let acceptedMap = {}, outgoingMap = {}, incomingMap = {};
+        if (!isDemoMode && currentUser?.uid) {
+          const [acceptedSnap, outgoingSnap, incomingSnap] = await Promise.all([
+            get(ref(db, "accepted_chats/" + currentUser.uid)),
+            get(ref(db, "friend_request_status/" + currentUser.uid)),
+            get(ref(db, "friend_requests/" + currentUser.uid))
+          ]);
+          acceptedMap = acceptedSnap.val() || {};
+          outgoingMap = outgoingSnap.val() || {};
+          incomingMap = incomingSnap.val() || {};
+        }
+        if (token !== window.__ptUserSearchToken) return;
+
+        const renderedUsers = matches.map(user => {
           const uid = String(user.uid), name = String(user.name || user.displayName || "PrimeTalk user"), username = String(user.username || user.userName || "user");
           const avatar = user.avatar ? '<img loading="lazy" decoding="async" src="' + escapeHTML(user.avatar) + '" alt="" />' : escapeHTML(name.substring(0, 2).toUpperCase());
           const frame = String(user.vipFrame || "").replace(/[^a-zA-Z0-9_-]/g, "");
+          const friend = acceptedMap[uid], statusData = outgoingMap[uid], incoming = incomingMap[uid];
           let label = "Add Friend", fn = "sendFriendRequest", disabled = "";
-          if (!isDemoMode && currentUser?.uid) {
-            try {
-              let statusData = friendStatusCache.get(uid);
-              if (!statusData) {
-                const [friend, status, incoming] = await Promise.all([
-                  get(ref(db, "accepted_chats/" + currentUser.uid + "/" + uid)),
-                  get(ref(db, "friend_request_status/" + currentUser.uid + "/" + uid)),
-                  get(ref(db, "friend_requests/" + currentUser.uid + "/" + uid))
-                ]);
-                statusData = { friend: friend.exists(), status: status.exists() ? status.val()?.status : "", incoming: incoming.exists() };
-                friendStatusCache.set(uid, statusData);
-              }
-              if (statusData.friend) { label = "Message"; fn = "openAcceptedFriendChat"; }
-              else if (statusData.incoming) { label = "Accept Request"; fn = "openIncomingRequests"; }
-              else if (statusData.status === "pending") { label = "Request Sent"; disabled = " disabled"; }
-              else if (statusData.status === "rejected") { label = "Request Rejected"; disabled = " disabled"; }
-            } catch (e) { console.warn("Friend status lookup failed:", uid, e); }
+          if (!isDemoMode) {
+            if (friend) { label = "Message"; fn = "openAcceptedFriendChat"; }
+            else if (incoming) { label = "Accept Request"; fn = "openIncomingRequests"; }
+            else if (statusData?.status === "pending") { label = "Request Sent"; disabled = " disabled"; }
+            else if (statusData?.status === "rejected") { label = "Request Rejected"; disabled = " disabled"; }
           }
           const args = "decodeURIComponent('" + encodeURIComponent(uid) + "'),decodeURIComponent('" + encodeURIComponent(name) + "'),decodeURIComponent('" + encodeURIComponent(username) + "')";
           return '<div class="chat-item" style="justify-content:space-between;"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><div class="avatar-container ' + frame + '"><div class="avatar">' + avatar + '</div></div><div style="min-width:0;overflow:hidden;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;">@' + escapeHTML(username) + '</div></div></div><button type="button" class="btn btn-sm"' + disabled + ' onclick="' + fn + '(' + args + ')">' + label + '</button></div>';
-        }));
+        });
         if (token !== window.__ptUserSearchToken) return;
         container.innerHTML = renderedUsers.join("");
       } catch (err) {
