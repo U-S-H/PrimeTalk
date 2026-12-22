@@ -550,6 +550,25 @@
 
     .message { transition: box-shadow 0.18s ease, transform 0.18s ease; contain: layout style; }
     .message:hover { box-shadow: 0 5px 18px rgba(0, 0, 0, 0.24); }
+    .pt-message-context-menu {
+      position:fixed; z-index:9999; width:224px; max-width:calc(100vw - 16px);
+      max-height:min(70vh, 460px); overflow-y:auto; padding:7px;
+      border:1px solid var(--border-color); border-radius:14px;
+      background:var(--card-bg); color:var(--text-main);
+      box-shadow:0 14px 42px rgba(0,0,0,0.38);
+      animation:ptMenuIn 0.12s ease-out;
+    }
+    @keyframes ptMenuIn { from { opacity:0; transform:scale(0.97) translateY(4px); } to { opacity:1; transform:scale(1) translateY(0); } }
+    .pt-message-menu-reactions { display:flex; align-items:center; justify-content:space-between; gap:2px; padding:3px 2px 7px; }
+    .pt-message-menu-reactions button { border:0; background:transparent; color:inherit; cursor:pointer; border-radius:9px; width:32px; height:34px; font-size:1.12rem; transition:background 0.14s, transform 0.14s; }
+    .pt-message-menu-reactions button:hover { background:var(--bg-main); transform:scale(1.13); }
+    .pt-message-menu-divider { height:1px; background:var(--border-color); margin:4px 2px; }
+    .pt-message-menu-item { display:flex; align-items:center; gap:11px; width:100%; padding:9px 10px; border:0; border-radius:8px; background:transparent; color:var(--text-main); text-align:left; font:inherit; font-size:0.82rem; cursor:pointer; }
+    .pt-message-menu-item:hover { background:var(--bg-main); }
+    .pt-message-menu-item.danger { color:var(--danger); }
+    .pt-message-menu-icon { width:18px; text-align:center; font-size:1rem; color:var(--text-muted); }
+    @media (max-width:700px) { .pt-message-context-menu { width:min(250px, calc(100vw - 16px)); } }
+
     .message-reply-quote { display:flex; flex-direction:column; gap:2px; padding:7px 10px; margin-bottom:7px; border-left:3px solid var(--primary); border-radius:8px; background:rgba(0,0,0,0.18); font-size:0.74rem; line-height:1.35; }
     .message-reply-quote strong { color:var(--primary); }
     .message-reply-quote span { color:var(--text-muted); overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
@@ -4020,6 +4039,67 @@
       return merged;
     }
 
+    window.closeMessageContextMenu = function() {
+      document.getElementById("pt-message-context-menu")?.remove();
+    };
+    window.showMessageContextMenu = function(options, x, y) {
+      window.closeMessageContextMenu();
+      const menu = document.createElement("div");
+      menu.id = "pt-message-context-menu";
+      menu.className = "pt-message-context-menu";
+      menu.setAttribute("role", "menu");
+      const addAction = (label, icon, handler, danger = false) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "pt-message-menu-item" + (danger ? " danger" : "");
+        button.setAttribute("role", "menuitem");
+        const glyph = document.createElement("span");
+        glyph.className = "pt-message-menu-icon";
+        glyph.textContent = icon;
+        const caption = document.createElement("span");
+        caption.textContent = label;
+        button.append(glyph, caption);
+        button.addEventListener("click", () => { window.closeMessageContextMenu(); handler(); });
+        menu.appendChild(button);
+      };
+      const divider = () => { const d = document.createElement("div"); d.className = "pt-message-menu-divider"; menu.appendChild(d); };
+      const reactions = document.createElement("div");
+      reactions.className = "pt-message-menu-reactions";
+      reactions.setAttribute("aria-label", "Quick reactions");
+      ["👍", "❤️", "😂", "😮", "😢", "🙏"].forEach(emoji => {
+        const button = document.createElement("button");
+        button.type = "button"; button.textContent = emoji; button.title = "React " + emoji;
+        button.addEventListener("click", () => { window.closeMessageContextMenu(); window.toggleMsgReaction(options.roomId, options.key, options.endpoint, emoji); });
+        reactions.appendChild(button);
+      });
+      menu.appendChild(reactions); divider();
+      addAction("Reply", "↩", () => window.prepareReplyMessage(options.senderName, options.text));
+      addAction("Thread", "▤", () => window.openThreadDrawer(options.roomId, options.key, options.endpoint, options.senderName, options.text));
+      addAction("Forward", "➦", () => window.openForwardModal(options.payloadEnc));
+      addAction("Copy", "⧉", () => window.copyMessageText(options.text));
+      addAction("Star", "☆", () => window.starChatMessageItem(options.key, options.senderName, options.text));
+      addAction("Pin", "⌖", () => window.pinChatMessageBanner(options.roomId, options.text));
+      if (options.mediaUrl) addAction("Save media", "↓", () => window.downloadMediaFile(options.mediaUrl, options.fileName || "primetalk-media"));
+      if (options.isMe) {
+        divider();
+        addAction("Edit", "✎", () => window.editMessagePrompt(options.roomId, options.key, options.endpoint, options.text));
+        addAction("Delete", "⌫", () => window.deleteMessage(options.roomId, options.key, options.endpoint), true);
+      }
+      document.body.appendChild(menu);
+      const rect = menu.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)) + "px";
+      menu.style.top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)) + "px";
+      if (!window.__ptMessageMenuListeners) {
+        window.__ptMessageMenuListeners = true;
+        document.addEventListener("pointerdown", event => {
+          const current = document.getElementById("pt-message-context-menu");
+          if (current && !current.contains(event.target)) window.closeMessageContextMenu();
+        });
+        document.addEventListener("keydown", event => { if (event.key === "Escape") window.closeMessageContextMenu(); });
+        window.addEventListener("scroll", window.closeMessageContextMenu, true);
+      }
+    };
+
     function renderMessagesCollection(roomId, msgEndpoint, data, isGroup, chatName, userScrolledUp) {
       window.__ptLastRoomMessages = { roomId, msgEndpoint, data, isGroup, chatName };
       const msgBox = document.getElementById("messages-container");
@@ -4181,6 +4261,14 @@
         }
 
         let touchStartX = 0;
+        let longPressTimer = null;
+        let longPressTriggered = false;
+        let pointerStart = null;
+        const menuOptions = {
+          roomId, key, endpoint: msgEndpoint, senderName: m.senderName || "User",
+          text: m.text || "", payloadEnc, mediaUrl: m.mediaUrl || "",
+          fileName: m.fileName || "", isMe
+        };
         el.addEventListener("touchstart", e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
         el.addEventListener("touchend", e => {
           if (e.changedTouches[0].screenX - touchStartX > 65) {
@@ -4188,6 +4276,32 @@
             showToast("Swiped to reply.");
           }
         }, { passive: true });
+        el.addEventListener("pointerdown", e => {
+          if (e.pointerType !== "touch" || e.button !== 0) return;
+          longPressTriggered = false;
+          pointerStart = { x: e.clientX, y: e.clientY };
+          clearTimeout(longPressTimer);
+          longPressTimer = setTimeout(() => {
+            longPressTriggered = true;
+            window.showMessageContextMenu(menuOptions, e.clientX, e.clientY);
+          }, 520);
+        });
+        el.addEventListener("pointermove", e => {
+          if (!pointerStart || !longPressTimer) return;
+          if (Math.abs(e.clientX - pointerStart.x) > 10 || Math.abs(e.clientY - pointerStart.y) > 10) {
+            clearTimeout(longPressTimer); longPressTimer = null;
+          }
+        });
+        const clearLongPress = () => { clearTimeout(longPressTimer); longPressTimer = null; pointerStart = null; };
+        el.addEventListener("pointerup", clearLongPress);
+        el.addEventListener("pointercancel", clearLongPress);
+        el.addEventListener("contextmenu", e => {
+          e.preventDefault();
+          window.showMessageContextMenu(menuOptions, e.clientX, e.clientY);
+        });
+        el.addEventListener("click", e => {
+          if (longPressTriggered) { e.preventDefault(); e.stopPropagation(); longPressTriggered = false; }
+        }, true);
 
         renderFragment.appendChild(el);
       });
