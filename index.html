@@ -1565,9 +1565,8 @@
         <h3><i class="fa-solid fa-robot" style="color:var(--primary);"></i> PrimeTalk AI Assistant</h3>
         <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('grok-ai-modal')"></i>
       </div>
-      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:12px;">Type <code>@grok your question</code> in any chat to get instant AI assistance.</p>
-      <div class="form-group"><label>Workspace AI Tag / Key</label><input type="text" id="grok-api-key-input" placeholder="Optional custom workspace key" /></div>
-      <button type="button" class="btn" onclick="saveGrokApiKey()">Save AI Preference</button>
+      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:12px;">AI replies are currently unavailable. PrimeTalk does not send your private chat messages to an unverified third-party AI service. Messaging, search, commands and all other chat features continue to work normally.</p>
+      <p style="font-size:0.76rem; color:var(--text-muted);">A future AI integration will require a clearly identified provider and a free, privacy-reviewed configuration.</p>
     </div>
   </div>
 
@@ -2709,13 +2708,6 @@
       if (tabName === "gallery") switchGalleryTab("photos");
       if (tabName === "admin") loadAdminDashboardData();
       if (tabName === "profile") updatePinIndicatorUI();
-    };
-
-    window.saveGrokApiKey = function() {
-      const val = document.getElementById("grok-api-key-input")?.value.trim() || "";
-      localStorage.setItem("grok_api_key", val);
-      showToast("AI Assistant settings saved.");
-      closeModal("grok-ai-modal");
     };
 
     async function createPasscodeRecord(pin) {
@@ -3918,24 +3910,7 @@
       cancelReply();
 
       if (text.toLowerCase().startsWith("@grok")) {
-        const query = text.replace(/@grok/i, "").trim();
-        try {
-          const response = await fetch("https://apis.issac.workers.dev/chat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              messages: [
-                { role: "system", content: "You are PrimeTalk AI assistant built for PrimeTalk Enterprise." },
-                { role: "user", content: query || "Hello" }
-              ]
-            })
-          });
-          const data = await response.json();
-          const replyText = data.reply || data.message || data.choices?.[0]?.message?.content || `PrimeTalk AI received: "${query}"`;
-          sendMsgPayload({ text: `🤖 [PrimeTalk AI]: ${replyText}`, type: "text" });
-        } catch (e) {
-          sendMsgPayload({ text: `🤖 [PrimeTalk AI]: Noted "${query}". Ready to assist!`, type: "text" });
-        }
+        showToast("AI replies are not configured. Your message was sent normally; no external AI service received it.", "info");
       }
     };
 
