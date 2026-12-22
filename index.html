@@ -2915,7 +2915,9 @@
             currentUserProfile = snap.val();
             // Backfill the signed-in legacy account into the Firestore directory.
             // This runs on login so older accounts become searchable without migration.
-            await syncUserDirectoryProfile(currentUserProfile);
+            syncUserDirectoryProfile(currentUserProfile).catch(error => {
+              console.warn("PrimeTalk background directory sync failed:", error);
+            });
             const pin = currentUserProfile.passcode || localStorage.getItem("pt_v6_local_pin");
             if (pin) document.getElementById("passcode-lock-modal")?.classList.remove("hidden");
             updatePinIndicatorUI();
