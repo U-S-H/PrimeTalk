@@ -2126,7 +2126,7 @@
         updatedAt: Date.now()
       };
       const writes = await Promise.allSettled([
-        setDoc(doc(firestore, "userDirectory", profile.uid), directoryProfile, { merge: true }),
+        setDoc(doc(firestore, "user_directory", profile.uid), directoryProfile, { merge: true }),
         set(ref(db, "user_directory/" + profile.uid), directoryProfile)
       ]);
       writes.forEach((result, index) => {
@@ -4463,7 +4463,7 @@
 
       // Fast path: use indexed Firestore prefix queries first. Avoid downloading
       // the entire Realtime Database directory on every keystroke.
-      const usersRef = collection(firestore, "userDirectory");
+      const usersRef = collection(firestore, "user_directory");
       const queries = [
         firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
         firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
