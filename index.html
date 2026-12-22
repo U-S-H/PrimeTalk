@@ -2239,6 +2239,21 @@
       }[t] || t));
     }
 
+    function jsStringArg(value) {
+      return escapeHTML(JSON.stringify(String(value ?? "")));
+    }
+
+    function safeMediaUrl(value, kind = "image") {
+      const raw = String(value || "").trim();
+      const mime = kind === "image" ? "image" : kind === "video" ? "video" : kind === "audio" ? "audio" : null;
+      if (mime && new RegExp("^data:" + mime + "/[a-z0-9.+-]+;base64,[a-z0-9+/=]+$", "i").test(raw)) return raw;
+      try {
+        const parsed = new URL(raw);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") return parsed.href;
+      } catch (e) {}
+      return "";
+    }
+
     window.showToast = function(message, type = "info") {
       const container = document.getElementById("pt-toast-container");
       if (!container) return;
@@ -3300,7 +3315,10 @@
             </div>
             <div style="font-size:0.74rem; margin-top:4px; text-align:center;">📹 Round Video Note</div>`;
         } else if (m.type === "image") {
-          content = `<img src="${m.mediaUrl}" onclick="openMediaLightbox('${m.mediaUrl}')" style="max-width:100%; border-radius:10px; display:block; margin-bottom:4px; cursor:pointer;" /><span style="font-size:0.85rem;">${formattedText}</span>`;
+          const imageUrl = safeMediaUrl(m.mediaUrl, "image");
+          content = imageUrl
+            ? `<img src="${escapeHTML(imageUrl)}" onclick="openMediaLightbox(${jsStringArg(imageUrl)})" style="max-width:100%; border-radius:10px; display:block; margin-bottom:4px; cursor:pointer;" /><span style="font-size:0.85rem;">${formattedText}</span>`
+            : `<span class="empty-state-box">Image unavailable</span><span style="font-size:0.85rem;">${formattedText}</span>`;
         } else if (m.type === "audio") {
           content = `
             <div style="display:flex; flex-direction:column; gap:6px; min-width:190px;">
@@ -3336,11 +3354,11 @@
 
         let actionsHtml = `
           <div style="font-size:0.65rem; color:var(--text-muted); margin-top:4px; display:flex; gap:8px; flex-wrap:wrap;">
-            <span style="cursor:pointer; color:var(--primary);" onclick="prepareReplyMessage('${escapeHTML(m.senderName || "")}', '${escapeHTML(m.text || "")}')">Reply</span>
-            <span style="cursor:pointer; color:#60a5fa;" onclick="openThreadDrawer('${roomId}', '${key}', '${msgEndpoint}', '${escapeHTML(m.senderName || "")}', '${escapeHTML(m.text || "")}')">Thread${threadCount ? ` (${threadCount})` : ""}</span>
+            <span style="cursor:pointer; color:var(--primary);" onclick="prepareReplyMessage(${jsStringArg(m.senderName || "")}, ${jsStringArg(m.text || "")})">Reply</span>
+            <span style="cursor:pointer; color:#60a5fa;" onclick="openThreadDrawer('${roomId}', '${key}', '${msgEndpoint}', ${jsStringArg(m.senderName || "")}, ${jsStringArg(m.text || "")})">Thread${threadCount ? ` (${threadCount})` : ""}</span>
             <span style="cursor:pointer;" onclick="openForwardModal('${payloadEnc}')">Forward</span>
-            <span style="cursor:pointer;" onclick="starChatMessageItem('${key}', '${escapeHTML(m.senderName || "")}', '${escapeHTML(m.text || "")}')">Star</span>
-            <span style="cursor:pointer;" onclick="pinChatMessageBanner('${roomId}', '${escapeHTML(m.text || "")}')">Pin</span>`;
+            <span style="cursor:pointer;" onclick="starChatMessageItem('${key}', ${jsStringArg(m.senderName || "")}, ${jsStringArg(m.text || "")})">Star</span>
+            <span style="cursor:pointer;" onclick="pinChatMessageBanner('${roomId}', ${jsStringArg(m.text || "")})">Pin</span>`;
         if (isMe) {
           actionsHtml += `
             <span style="cursor:pointer;" onclick="editMessagePrompt('${roomId}', '${key}', '${msgEndpoint}', '${escapeHTML(m.text || "")}')">Edit</span>
@@ -3913,13 +3931,24 @@
     };
 
     window.openMediaLightbox = function(url) {
+      const safeUrl = safeMediaUrl(url, "image");
+      if (!safeUrl) { showToast("This image link is not valid.", "warn"); return; }
       const box = document.createElement("div");
       box.className = "lightbox-modal";
-      box.innerHTML = `
-        <div style="position:relative; max-width:92%; max-height:90%; text-align:center;">
-          <i class="fa-solid fa-xmark" onclick="this.closest('.lightbox-modal').remove()" style="position:absolute; top:-38px; right:0; font-size:1.7rem; color:#fff; cursor:pointer;"></i>
-          <img src="${url}" style="max-width:100%; max-height:80vh; border-radius:12px;" />
-        </div>`;
+      const panel = document.createElement("div");
+      panel.style.cssText = "position:relative; max-width:92%; max-height:90%; text-align:center;";
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = "×";
+      close.setAttribute("aria-label", "Close image");
+      close.style.cssText = "position:absolute; top:-38px; right:0; font-size:1.7rem; color:#fff; background:transparent; border:0; cursor:pointer;";
+      close.addEventListener("click", () => box.remove());
+      const img = document.createElement("img");
+      img.src = safeUrl;
+      img.alt = "Shared image";
+      img.style.cssText = "max-width:100%; max-height:80vh; border-radius:12px;";
+      panel.append(close, img);
+      box.appendChild(panel);
       document.body.appendChild(box);
     };
 
@@ -3940,7 +3969,8 @@
         if (!msgs) return;
         Object.values(msgs).forEach(m => {
           if (category === "photos" && m.type === "image" && m.mediaUrl) {
-            items.push(`<img src="${m.mediaUrl}" onclick="openMediaLightbox('${m.mediaUrl}')" style="width:100%; height:110px; object-fit:cover; border-radius:10px; cursor:pointer;" />`);
+            const imageUrl = safeMediaUrl(m.mediaUrl, "image");
+            if (imageUrl) items.push(`<img src="${escapeHTML(imageUrl)}" onclick="openMediaLightbox(${jsStringArg(imageUrl)})" style="width:100%; height:110px; object-fit:cover; border-radius:10px; cursor:pointer;" />`);
           } else if (category === "videos" && (m.type === "video" || m.type === "round_video") && m.mediaUrl) {
             items.push(`<video src="${m.mediaUrl}" controls style="width:100%; height:110px; border-radius:10px; background:#000;"></video>`);
           } else if (category === "docs" && m.type === "doc" && m.mediaUrl) {
