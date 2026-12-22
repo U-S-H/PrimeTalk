@@ -3406,7 +3406,6 @@
           if (key.startsWith("dm_") && !loadedDirectKeys.has(key)) chatStateMap.delete(key);
         }
         renderUnifiedChatsList();
-      }
       };
       listenAppValue(ref(db, "accepted_chats/" + sessionUid), applyAcceptedChatsSnapshot);
       // Refresh immediately after acceptance rather than waiting for listener delivery.
@@ -3419,7 +3418,7 @@
           console.warn("PrimeTalk accepted chats refresh failed:", error);
           showToast("Friend accepted, but chat list could not refresh. Check connection.", "error");
         }
-      };;
+      };
 
       listenAppValue(ref(db, "groups"), async snap => {
         for (const k of Array.from(chatStateMap.keys())) {
