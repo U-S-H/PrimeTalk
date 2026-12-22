@@ -2397,7 +2397,7 @@
       { label: "Remove / Disable Passcode PIN", cmd: "/removepin", action: () => { closeModal("command-palette-modal"); removePasscodeCompletely(); } },
       { label: "Start Audio Call", cmd: "/call", action: () => { closeModal("command-palette-modal"); startWebRTCCall("audio"); } },
       { label: "Share E2EE QR Key", cmd: "/link", action: () => { closeModal("command-palette-modal"); openQRCodeVerification(); } },
-      { label: "Mute Chat Notifications", cmd: "/mute", action: () => { closeModal("command-palette-modal"); showToast("Chat notifications muted for 1 hour."); } },
+      { label: "Mute Chat Notifications", cmd: "/mute", action: () => { closeModal("command-palette-modal"); muteCurrentChatForHour(); } },
       { label: "Clear Current Chat Messages", cmd: "/clear", action: () => { closeModal("command-palette-modal"); clearCurrentChatMessages(); } },
       { label: "Open Chats Tab", cmd: "/chats", action: () => { switchNavTab("chats"); closeModal("command-palette-modal"); } },
       { label: "Open Vault Tab", cmd: "/vault", action: () => { switchNavTab("gallery"); closeModal("command-palette-modal"); } },
@@ -3277,7 +3277,9 @@
 
         const isHiddenOrClosed = document.hidden || document.getElementById("chat-screen-pane")?.classList.contains("hidden");
         const notifKey = `pt_notif_${key}`;
-        if (!isMe && m.timestamp && (Date.now() - m.timestamp) < 12000 && isHiddenOrClosed && !sessionStorage.getItem(notifKey)) {
+        let isChatMuted = false;
+        try { isChatMuted = Number(localStorage.getItem(`pt_mute_${roomId}`) || 0) > Date.now(); } catch (e) {}
+        if (!isMe && !isChatMuted && m.timestamp && (Date.now() - m.timestamp) < 12000 && isHiddenOrClosed && !sessionStorage.getItem(notifKey)) {
           sessionStorage.setItem(notifKey, "1");
           triggerIncomingBrowserNotification(m.senderName || chatName, m.text || "New message");
         }
@@ -3377,8 +3379,10 @@
         }
         actionsHtml += "</div>";
 
+        // The current message schema confirms the sender's database write only.
+        // Do not display Delivered/Seen until recipient-side receipts are implemented.
         const receiptTicks = isMe
-          ? `<span title="Sent • Delivered • Seen"><i class="fa-solid fa-check-double" style="color:var(--blue-tick); font-size:0.65rem;"></i> Seen</span>`
+          ? `<span title="Sent"><i class="fa-solid fa-check" style="color:var(--text-muted); font-size:0.65rem;"></i> Sent</span>`
           : "";
 
         const el = document.createElement("div");
@@ -3410,6 +3414,18 @@
       if (!msgBox) return;
       msgBox.scrollTo({ top: msgBox.scrollHeight, behavior: smooth ? "smooth" : "auto" });
       document.getElementById("jump-to-latest-btn")?.classList.add("hidden");
+    };
+
+    window.muteCurrentChatForHour = function() {
+      if (!activeChatRoom) { showToast("Open a chat before muting notifications.", "warn"); return; }
+      const uid = currentUser?.uid || "demo_user";
+      const roomId = activeChatRoom.isGroup ? activeChatRoom.id : (uid < activeChatRoom.id ? `${uid}_${activeChatRoom.id}` : `${activeChatRoom.id}_${uid}`);
+      try {
+        localStorage.setItem(`pt_mute_${roomId}`, String(Date.now() + 60 * 60 * 1000));
+        showToast("Notifications muted for this chat for 1 hour.");
+      } catch (error) {
+        showToast("Could not save mute preference in this browser.", "error");
+      }
     };
 
     window.closeActiveChat = () => {
@@ -3460,7 +3476,7 @@
       if (text === "/call") { input.value = ""; handleTypingInput(); startWebRTCCall("audio"); return; }
       if (text === "/link") { input.value = ""; handleTypingInput(); openQRCodeVerification(); return; }
       if (text === "/removepin") { input.value = ""; handleTypingInput(); removePasscodeCompletely(); return; }
-      if (text === "/mute") { input.value = ""; handleTypingInput(); showToast("Chat muted for 1 hour."); return; }
+      if (text === "/mute") { input.value = ""; handleTypingInput(); muteCurrentChatForHour(); return; }
       if (text === "/help") { input.value = ""; handleTypingInput(); showToast("Commands: /clear, /call, /link, /removepin, /mute, /help"); return; }
 
       const delivered = await sendMsgPayload({ text, type: "text" });
