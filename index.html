@@ -3091,14 +3091,25 @@
             const [pinSnap, archSnap, friendUserSnap] = await Promise.all([
               get(ref(db, `pins/${sessionUid}/${contact.uid}`)),
               get(ref(db, `archives/${sessionUid}/${contact.uid}`)),
-              get(ref(db, `users/${contact.uid}`))
+              get(ref(db, `user_directory/${contact.uid}`))
             ]);
             return { contact, pinSnap, archSnap, friendUserSnap };
           }));
           if (currentUser?.uid !== sessionUid) return;
           for (const { contact: c, pinSnap, archSnap, friendUserSnap } of results) {
             if (archSnap.exists()) continue;
-            const friendData = friendUserSnap.exists() ? friendUserSnap.val() : {};
+            let friendData = friendUserSnap.exists() ? friendUserSnap.val() : {};
+            // Only fetch the full legacy profile when the compact directory has
+            // not been backfilled yet. Normal chat-list loads avoid large avatars
+            // and unrelated profile fields.
+            if (!friendUserSnap.exists()) {
+              try {
+                const legacyProfile = await get(ref(db, `users/${c.uid}`));
+                friendData = legacyProfile.exists() ? legacyProfile.val() : {};
+              } catch (error) {
+                console.warn("PrimeTalk legacy chat profile fallback failed:", error);
+              }
+            }
             const blueTick = friendData.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' : "";
             const levelBadge = friendData.isVip ? ` <span class="vip-level-badge">LVL ${friendData.vipLevel || 1}</span>` : "";
             const bizBadge = friendData.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "";
@@ -3200,7 +3211,10 @@
         document.getElementById("active-chat-status").innerHTML = '<span style="color:var(--accent-badge); font-weight:600;">● Online</span>';
       } else {
         try {
-          const targetSnap = await get(ref(db, `users/${id}`));
+          let targetSnap = await get(ref(db, `user_directory/${id}`));
+          // Legacy fallback keeps older accounts visible until their compact
+          // profile is created by the next successful login/profile sync.
+          if (!targetSnap.exists()) targetSnap = await get(ref(db, `users/${id}`));
           const targetData = targetSnap.exists() ? targetSnap.val() : {};
           if (openToken !== activeChatOpenToken) return;
           const avHtml = targetData.avatar ? `${safeAvatarHtml(targetData.avatar, name)}` : name.substring(0, 2).toUpperCase();
