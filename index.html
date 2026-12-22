@@ -2008,7 +2008,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-    import { getFirestore, collection, getDocs, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, getDocs, doc, setDoc, deleteField } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBdthYAmw8h_buzaeijMzzoUkZI-fKnvBY",
@@ -2031,23 +2031,27 @@
     // the source for live chat, presence, requests, groups, and calls.
     async function syncUserDirectoryProfile(profile) {
       if (!profile?.uid || isDemoMode) return;
-      try {
-        await setDoc(doc(firestore, "userProfiles", profile.uid), {
-          uid: profile.uid,
-          name: profile.name || "",
-          username: profile.username || "",
-          avatar: profile.avatar || "",
-          accountType: profile.accountType || "personal",
-          isVip: Boolean(profile.isVip),
-          vipLevel: Number(profile.vipLevel || 0),
-          vipFrame: profile.vipFrame || "",
-          updatedAt: Date.now()
-        }, { merge: true });
-      } catch (error) {
-        // Keep core sign-in/profile/chat flows available if Firestore is not
-        // enabled yet; search also has a Realtime Database fallback.
-        console.warn("PrimeTalk Firestore directory sync failed:", error);
-      }
+      // Keep searchable directory records tiny: never copy base64 avatar data
+      // into the directory. The full image remains only on the user profile.
+      const directoryProfile = {
+        uid: profile.uid,
+        name: profile.name || "",
+        username: profile.username || profile.userName || "",
+        accountType: profile.accountType || "personal",
+        isVip: Boolean(profile.isVip),
+        vipLevel: Number(profile.vipLevel || 0),
+        vipFrame: profile.vipFrame || "",
+        updatedAt: Date.now()
+      };
+      const writes = await Promise.allSettled([
+        setDoc(doc(firestore, "userProfiles", profile.uid), { ...directoryProfile, avatar: deleteField() }, { merge: true }),
+        set(ref(db, "user_directory/" + profile.uid), directoryProfile)
+      ]);
+      writes.forEach((result, index) => {
+        if (result.status === "rejected") console.warn(index ? "PrimeTalk RTDB directory sync failed:" : "PrimeTalk Firestore directory sync failed:", result.reason);
+      });
+      window.__ptDirectoryCache = null;
+      window.__ptDirectoryPromise = null;
     }
 
     let currentUser = null;
@@ -2315,11 +2319,11 @@
         : "No audit logs recorded yet.";
     }
 
-    function compressImageDataUrl(dataUrl, maxWidth = 540, quality = 0.72) {
+    function compressImageDataUrl(dataUrl, maxWidth = 360, quality = 0.68) {
       return new Promise(resolve => {
         const img = new Image();
         img.onload = () => {
-          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const scale = Math.min(1, maxWidth / Math.max(img.width, img.height));
           const canvas = document.createElement("canvas");
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
@@ -2800,7 +2804,7 @@
             reader.onerror = () => reject(new Error("Could not read the selected profile picture."));
             reader.readAsDataURL(fileInput.files[0]);
           });
-          avatar = await compressImageDataUrl(avatar, 480, 0.72);
+          avatar = await compressImageDataUrl(avatar, 360, 0.68);
         }
 
         const profile = {
@@ -2851,7 +2855,7 @@
       if (!file || !currentUserProfile) return;
       const reader = new FileReader();
       reader.onload = async ev => {
-        const compressed = await compressImageDataUrl(ev.target.result, 500, 0.72);
+        const compressed = await compressImageDataUrl(ev.target.result, 360, 0.68);
         currentUserProfile.avatar = compressed;
         document.getElementById("profile-page-avatar").innerHTML = `<img src="${compressed}" />`;
         if (!isDemoMode) {
@@ -3944,7 +3948,7 @@
       }
       userSearchDebounce = setTimeout(() => {
         window.searchUsersDatabase(query);
-      }, 250);
+      }, 350);
     });
 
     function withDatabaseTimeout(promise, label, timeoutMs = 12000) {
@@ -3958,6 +3962,37 @@
     }
 
     window.__ptUserSearchToken = 0;
+    window.__ptDirectoryCache = null;
+    window.__ptDirectoryPromise = null;
+    const friendStatusCache = new Map();
+
+    async function loadUserDirectoryOnce() {
+      if (window.__ptDirectoryCache) return window.__ptDirectoryCache;
+      if (window.__ptDirectoryPromise) return window.__ptDirectoryPromise;
+      window.__ptDirectoryPromise = (async () => {
+        const reads = await Promise.allSettled([
+          withDatabaseTimeout(getDocs(collection(firestore, "userProfiles")), "Firestore user search"),
+          withDatabaseTimeout(get(ref(db, "user_directory")), "Realtime Database user search")
+        ]);
+        const byUid = new Map();
+        if (reads[0].status === "fulfilled") {
+          reads[0].value.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }));
+        } else console.warn("PrimeTalk Firestore directory unavailable:", reads[0].reason);
+        if (reads[1].status === "fulfilled" && reads[1].value.exists()) {
+          reads[1].value.forEach(child => {
+            const uid = child.key;
+            byUid.set(uid, { ...(byUid.get(uid) || {}), ...child.val(), uid });
+          });
+        } else if (reads[1].status === "rejected") console.warn("PrimeTalk RTDB directory unavailable:", reads[1].reason);
+        if (reads.every(item => item.status === "rejected")) {
+          throw new Error("User directory is unavailable. Please check your connection and Firebase access.");
+        }
+        window.__ptDirectoryCache = Array.from(byUid.values());
+        return window.__ptDirectoryCache;
+      })().finally(() => { window.__ptDirectoryPromise = null; });
+      return window.__ptDirectoryPromise;
+    }
+
     window.searchUsersDatabase = async function(keyword) {
       const q = String(keyword || "").toLowerCase().trim().replace(/^@/, "");
       const container = document.getElementById("search-results-container");
@@ -3969,70 +4004,20 @@
       }
       container.innerHTML = '<div class="empty-state-box"><i class="fa-solid fa-spinner fa-spin"></i><span>Searching users…</span></div>';
       try {
-        let users = [];
-        if (isDemoMode) {
-          users = Object.values(demoStore.users || {});
-        } else {
-          if (!currentUser?.uid || !currentUserProfile) {
-            throw new Error("Please sign in and complete your profile before searching.");
-          }
-
-          // Query both directories independently. A failure in one database must
-          // not hide valid results from the other database.
-          const directoryReads = await Promise.allSettled([
-            withDatabaseTimeout(getDocs(collection(firestore, "userProfiles")), "Firestore user search"),
-            withDatabaseTimeout(get(ref(db, "users")), "Realtime Database user search")
-          ]);
-          let successfulSources = 0;
-          const firestoreResult = directoryReads[0];
-          if (firestoreResult.status === "fulfilled") {
-            successfulSources++;
-            firestoreResult.value.forEach(userDoc => {
-              users.push({ ...userDoc.data(), uid: userDoc.id });
-            });
-          } else {
-            console.warn("PrimeTalk Firestore search unavailable:", firestoreResult.reason);
-          }
-
-          const realtimeResult = directoryReads[1];
-          if (realtimeResult.status === "fulfilled") {
-            successfulSources++;
-            if (realtimeResult.value.exists()) {
-              realtimeResult.value.forEach(child => {
-                users.push({ ...child.val(), uid: child.key });
-              });
-            }
-          } else {
-            console.warn("PrimeTalk Realtime Database search unavailable:", realtimeResult.reason);
-          }
-
-          if (!successfulSources) {
-            const reasons = directoryReads.map(result =>
-              result.status === "rejected" ? (result.reason?.code || result.reason?.message || "Database unavailable") : ""
-            ).filter(Boolean);
-            throw new Error(reasons.join(" • ") || "Both user directories are unavailable.");
-          }
-
-          // RTDB child keys are canonical for legacy profiles; Firestore IDs
-          // identify mirrored profiles. Merge by UID without losing either source.
-          const byUid = new Map();
-          users.forEach(user => {
-            const uid = String(user.uid || "");
-            if (!uid) return;
-            byUid.set(uid, { ...(byUid.get(uid) || {}), ...user, uid });
-          });
-          users = Array.from(byUid.values());
+        let users = isDemoMode
+          ? Object.values(demoStore.users || {})
+          : await loadUserDirectoryOnce();
+        if (!isDemoMode && (!currentUser?.uid || !currentUserProfile)) {
+          throw new Error("Please sign in and complete your profile before searching.");
         }
-
         if (token !== window.__ptUserSearchToken) return;
         const matches = users.filter(user => {
           const uid = String(user.uid || "");
           const username = String(user.username || user.userName || "").toLowerCase().replace(/^@/, "");
           const name = String(user.name || user.displayName || "").toLowerCase();
-          const email = String(user.email || "").toLowerCase();
           return uid && uid !== currentUser?.uid && uid !== "demo_user" &&
-            (username.includes(q) || name.includes(q) || email.includes(q));
-        });
+            (username.includes(q) || name.includes(q));
+        }).slice(0, 40);
 
         if (!matches.length) {
           container.innerHTML = '<div class="empty-state-box">No users found. Try another name or username.</div>';
@@ -4041,20 +4026,25 @@
 
         const renderedUsers = await Promise.all(matches.map(async user => {
           const uid = String(user.uid), name = String(user.name || user.displayName || "PrimeTalk user"), username = String(user.username || user.userName || "user");
-          const avatar = user.avatar ? '<img src="' + escapeHTML(user.avatar) + '" alt="" />' : escapeHTML(name.substring(0, 2).toUpperCase());
+          const avatar = user.avatar ? '<img loading="lazy" decoding="async" src="' + escapeHTML(user.avatar) + '" alt="" />' : escapeHTML(name.substring(0, 2).toUpperCase());
           const frame = String(user.vipFrame || "").replace(/[^a-zA-Z0-9_-]/g, "");
           let label = "Add Friend", fn = "sendFriendRequest", disabled = "";
           if (!isDemoMode && currentUser?.uid) {
             try {
-              const [friend, status, incoming] = await Promise.all([
-                get(ref(db, "accepted_chats/" + currentUser.uid + "/" + uid)),
-                get(ref(db, "friend_request_status/" + currentUser.uid + "/" + uid)),
-                get(ref(db, "friend_requests/" + currentUser.uid + "/" + uid))
-              ]);
-              if (friend.exists()) { label = "Message"; fn = "openAcceptedFriendChat"; }
-              else if (incoming.exists()) { label = "Accept Request"; fn = "openIncomingRequests"; }
-              else if (status.exists() && status.val()?.status === "pending") { label = "Request Sent"; disabled = " disabled"; }
-              else if (status.exists() && status.val()?.status === "rejected") { label = "Request Rejected"; disabled = " disabled"; }
+              let statusData = friendStatusCache.get(uid);
+              if (!statusData) {
+                const [friend, status, incoming] = await Promise.all([
+                  get(ref(db, "accepted_chats/" + currentUser.uid + "/" + uid)),
+                  get(ref(db, "friend_request_status/" + currentUser.uid + "/" + uid)),
+                  get(ref(db, "friend_requests/" + currentUser.uid + "/" + uid))
+                ]);
+                statusData = { friend: friend.exists(), status: status.exists() ? status.val()?.status : "", incoming: incoming.exists() };
+                friendStatusCache.set(uid, statusData);
+              }
+              if (statusData.friend) { label = "Message"; fn = "openAcceptedFriendChat"; }
+              else if (statusData.incoming) { label = "Accept Request"; fn = "openIncomingRequests"; }
+              else if (statusData.status === "pending") { label = "Request Sent"; disabled = " disabled"; }
+              else if (statusData.status === "rejected") { label = "Request Rejected"; disabled = " disabled"; }
             } catch (e) { console.warn("Friend status lookup failed:", uid, e); }
           }
           const args = "decodeURIComponent('" + encodeURIComponent(uid) + "'),decodeURIComponent('" + encodeURIComponent(name) + "'),decodeURIComponent('" + encodeURIComponent(username) + "')";
