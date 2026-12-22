@@ -1416,6 +1416,7 @@
     .pt-splash-loader::after { content: ""; display: block; width: 42%; height: 100%; border-radius: inherit; background: #00b894; animation: pt-loading 1.05s ease-in-out infinite; }
     @keyframes pt-logo-float { 50% { transform: translateY(-5px); } }
     @keyframes pt-loading { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
+    .pt-welcome-screen.hidden { display: none !important; }
     .pt-welcome-screen {
       position: fixed; inset: 0; z-index: 99990; overflow-y: auto; display: flex; align-items: center; justify-content: center;
       padding: max(24px, env(safe-area-inset-top)) 18px max(24px, env(safe-area-inset-bottom));
