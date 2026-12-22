@@ -2950,6 +2950,25 @@
       });
     }
 
+    function getAuthErrorMessage(error, action) {
+      const code = error?.code || "";
+      const messages = {
+        "auth/invalid-email": "Please enter a valid email address.",
+        "auth/user-not-found": "No account exists with this email. Create an account first.",
+        "auth/wrong-password": "Incorrect password. Please try again.",
+        "auth/invalid-credential": "Email or password is incorrect. Check your details and try again.",
+        "auth/email-already-in-use": "This email already has an account. Please log in instead.",
+        "auth/weak-password": "Choose a stronger password (at least 6 characters).",
+        "auth/too-many-requests": "Too many attempts. Please wait a little and try again.",
+        "auth/network-request-failed": "Network error. Check your internet connection and retry.",
+        "auth/operation-not-allowed": "Email/password sign-in is disabled in Firebase Authentication settings.",
+        "auth/unauthorized-domain": "This website domain is not authorized in Firebase Authentication settings.",
+        "auth/popup-blocked": "Your browser blocked the Google sign-in popup. Allow popups and try again.",
+        "auth/popup-closed-by-user": "Google sign-in was cancelled."
+      };
+      return messages[code] || error?.message || `${action} failed. Please try again.`;
+    }
+
     async function getEmailAuthCredentials(requireTerms = false) {
       const emailInput = document.getElementById("auth-email");
       const passwordInput = document.getElementById("auth-password");
@@ -2961,8 +2980,16 @@
         passwordInput?.reportValidity();
         throw new Error("Please enter your password.");
       }
-      if (requireTerms && !document.getElementById("terms-check")?.checked) {
-        throw new Error("Please accept the Terms & Privacy Policy to create an account.");
+      if (requireTerms) {
+        if (passwordInput.value.length < 6) {
+          passwordInput.setCustomValidity("Password must be at least 6 characters.");
+          passwordInput.reportValidity();
+          passwordInput.setCustomValidity("");
+          throw new Error("Password must be at least 6 characters.");
+        }
+        if (!document.getElementById("terms-check")?.checked) {
+          throw new Error("Please accept the Terms & Privacy Policy to create an account.");
+        }
       }
       return { email: emailInput.value.trim(), pass: passwordInput.value };
     }
@@ -2994,7 +3021,7 @@
         await signInWithEmailAndPassword(auth, email, pass);
       } catch (err) {
         console.error("PrimeTalk email login failed:", err);
-        showToast(`Login failed${err?.code ? ` (${err.code})` : ""}: ${err.message || "Please try again."}`, "error");
+        showToast(getAuthErrorMessage(err, "Login"), "error");
       } finally {
         setAuthButtonBusy(button, false);
       }
@@ -3010,7 +3037,7 @@
         await createUserWithEmailAndPassword(auth, email, pass);
       } catch (err) {
         console.error("PrimeTalk account creation failed:", err);
-        showToast(`Sign-up failed${err?.code ? ` (${err.code})` : ""}: ${err.message || "Please try again."}`, "error");
+        showToast(getAuthErrorMessage(err, "Sign-up"), "error");
       } finally {
         setAuthButtonBusy(button, false);
       }
@@ -3024,7 +3051,7 @@
         await signInWithPopup(auth, googleProvider);
       } catch (err) {
         console.error("PrimeTalk Google sign-in failed:", err);
-        showToast(`Google sign-in failed${err?.code ? ` (${err.code})` : ""}: ${err.message || "Please try again."}`, "error");
+        showToast(getAuthErrorMessage(err, "Google sign-in"), "error");
       } finally {
         setAuthButtonBusy(button, false);
       }
