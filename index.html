@@ -3964,7 +3964,8 @@
       try {
         const newMsgRef = push(ref(db, endpoint));
         const clientTs = Date.now();
-        await primeTalkDbRead(set(newMsgRef, { ...msgObj, timestamp: clientTs, serverTs: serverTimestamp() }), "Message send", 12000);
+        // Wait for Firebase acknowledgement instead of racing a local timeout: a timed-out write may still reach the server and cause duplicate retries.
+        await set(newMsgRef, { ...msgObj, timestamp: clientTs, serverTs: serverTimestamp() });
         pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
         const updatedCache = { ...(readCachedMessages(roomId) || {}), [newMsgRef.key]: { ...msgObj, timestamp: clientTs } };
         writeCachedMessages(roomId, updatedCache);
