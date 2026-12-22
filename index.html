@@ -1872,7 +1872,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
         "$contactUid": {
-          ".write": "auth != null && (auth.uid == $uid || (auth.uid == $contactUid && root.child('friend_requests').child(auth.uid).child($uid).exists()))"
+          ".write": "auth != null && root.child('friend_requests').child(auth.uid).child(auth.uid == $uid ? $contactUid : $uid).exists()"
         }
       }
     },
@@ -1916,7 +1916,7 @@
       "$groupId": {
         ".read": "auth != null && root.child('group_members').child($groupId).child(auth.uid).exists()",
         "$memberUid": {
-          ".write": "auth != null && (root.child('groups').child($groupId).child('ownerUid').val() == auth.uid || root.child('group_members').child($groupId).child(auth.uid).child('role').val() == 'admin' || root.child('group_members').child($groupId).child(auth.uid).child('role').val() == 'co-admin')"
+          ".write": "auth != null && ((auth.uid == $memberUid && !newData.exists()) || root.child('groups').child($groupId).child('ownerUid').val() == auth.uid || root.child('group_members').child($groupId).child(auth.uid).child('role').val() == 'admin' || root.child('group_members').child($groupId).child(auth.uid).child('role').val() == 'co-admin')"
         }
       }
     },
