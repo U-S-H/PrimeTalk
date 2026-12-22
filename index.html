@@ -3205,6 +3205,59 @@
       }
     };
 
+    const CHAT_LIST_CACHE_PREFIX = "pt_v1_chat_list_";
+
+    function persistChatListCache(uid = currentUser?.uid) {
+      if (!uid || isDemoMode) return;
+      try {
+        const entries = Array.from(chatStateMap.values()).map(item => ({
+          id: String(item.id || ""),
+          name: String(item.name || ""),
+          username: String(item.username || ""),
+          isGroup: Boolean(item.isGroup),
+          isPinned: Boolean(item.isPinned),
+          avatar: String(item.avatar || ""),
+          vipFrame: String(item.vipFrame || ""),
+          badgesHtml: String(item.badgesHtml || ""),
+          isOnline: false,
+          lastText: String(item.lastText || ""),
+          lastTs: Number(item.lastTs || 0),
+          unread: Number(item.unread || 0),
+          hasDraft: Boolean(item.hasDraft)
+        })).filter(item => item.id && item.name).slice(0, 250);
+        localStorage.setItem(CHAT_LIST_CACHE_PREFIX + uid, JSON.stringify({
+          updatedAt: Date.now(),
+          entries
+        }));
+      } catch (error) {}
+    }
+
+    function hydrateChatListCache(uid) {
+      if (!uid || isDemoMode || chatStateMap.size) return false;
+      try {
+        const raw = localStorage.getItem(CHAT_LIST_CACHE_PREFIX + uid);
+        if (!raw) return false;
+        const cache = JSON.parse(raw);
+        if (!cache || !Array.isArray(cache.entries) || Date.now() - Number(cache.updatedAt || 0) > 7 * 86400000) return false;
+        cache.entries.forEach(item => {
+          if (!item || !item.id || !item.name) return;
+          const isGroup = Boolean(item.isGroup);
+          const mapKey = `${isGroup ? "grp_" : "dm_"}${item.id}`;
+          chatStateMap.set(mapKey, {
+            ...item,
+            isGroup,
+            isOnline: false,
+            unread: Math.max(0, Number(item.unread || 0))
+          });
+        });
+        if (chatStateMap.size) {
+          renderUnifiedChatsList();
+          return true;
+        }
+      } catch (error) {}
+      return false;
+    }
+
     function renderUnifiedChatsList() {
       const container = document.getElementById("chats-list-container");
       if (!container) return;
@@ -3299,6 +3352,7 @@
           cur.lastTs = last?.timestamp || 0;
         }
         renderUnifiedChatsList();
+        persistChatListCache(currentUser?.uid);
       });
     }
 
@@ -3315,6 +3369,8 @@
     function loadChatsAndGroups() {
       if (!currentUser || isDemoMode) return;
       const sessionUid = currentUser.uid;
+      // Paint the last known chat list immediately; Firebase snapshots reconcile it.
+      hydrateChatListCache(sessionUid);
       listenAppValue(ref(db, `accepted_chats/${sessionUid}`), async snap => {
         // Keep the currently rendered contacts visible while the next snapshot is
         // hydrated. A generation token prevents slow older reads overwriting newer data.
@@ -3398,6 +3454,7 @@
           if (key.startsWith("dm_") && !loadedDirectKeys.has(key)) chatStateMap.delete(key);
         }
         renderUnifiedChatsList();
+        persistChatListCache(sessionUid);
       });
 
       listenAppValue(ref(db, "groups"), async snap => {
@@ -3429,7 +3486,10 @@
             attachRoomPreviewListener(g.id, mapKey, "group_messages");
           }
         }
-        if (currentUser?.uid === sessionUid) renderUnifiedChatsList();
+        if (currentUser?.uid === sessionUid) {
+          renderUnifiedChatsList();
+          persistChatListCache(sessionUid);
+        }
       });
     }
 
