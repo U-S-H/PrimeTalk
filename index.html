@@ -2348,6 +2348,7 @@
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
     const chatRoomListeners = new Set();
     const chatStateMap = new Map();
+    let directChatsLoadToken = 0;
     // Keep only the active chat screen subscriptions alive; Firebase returns an unsubscribe function.
     let activeChatUnsubscribers = [];
     let activeChatOpenToken = 0;
@@ -3326,9 +3327,10 @@
       if (!currentUser || isDemoMode) return;
       const sessionUid = currentUser.uid;
       listenAppValue(ref(db, `accepted_chats/${sessionUid}`), async snap => {
-        for (const k of Array.from(chatStateMap.keys())) {
-          if (k.startsWith("dm_")) chatStateMap.delete(k);
-        }
+        // Keep the currently rendered contacts visible while the next snapshot is
+        // hydrated. A generation token prevents slow older reads overwriting newer data.
+        const loadToken = ++directChatsLoadToken;
+        const loadedDirectKeys = new Set();
         const contacts = Object.entries(snap.val() || {}).map(([contactUid, contact]) => ({
           ...(contact && typeof contact === "object" ? contact : {}),
           uid: String(contact?.uid || contactUid).trim()
@@ -3349,7 +3351,7 @@
               friendUserSnap: reads[2].status === "fulfilled" ? reads[2].value : null
             };
           }));
-          if (currentUser?.uid !== sessionUid) return;
+          if (currentUser?.uid !== sessionUid || loadToken !== directChatsLoadToken) return;
           for (const { contact: c, pinSnap, archSnap, friendUserSnap } of results) {
             if (archSnap?.exists?.()) continue;
             let friendData = friendUserSnap?.exists?.() ? friendUserSnap.val() : {};
@@ -3381,12 +3383,13 @@
               console.warn("PrimeTalk direct-chat membership sync failed:", membershipError);
             }
             const mapKey = `dm_${c.uid}`;
+            loadedDirectKeys.add(mapKey);
             const existing = chatStateMap.get(mapKey) || {};
             chatStateMap.set(mapKey, {
               ...existing,
               id: c.uid,
-              name: c.name,
-              username: c.username || "user",
+              name: String(c.name || friendData.name || friendData.displayName || existing.name || "PrimeTalk user"),
+              username: String(c.username || friendData.username || friendData.userName || existing.username || "user"),
               isGroup: false,
               isPinned: Boolean(pinSnap?.exists?.()),
               avatar: friendData.avatar || "",
@@ -3406,7 +3409,13 @@
             });
           }
         }
-        if (currentUser?.uid === sessionUid) renderUnifiedChatsList();
+        if (currentUser?.uid !== sessionUid || loadToken !== directChatsLoadToken) return;
+        // Remove only contacts no longer present (or explicitly archived), after
+        // the complete accepted-friends snapshot has been processed successfully.
+        for (const key of Array.from(chatStateMap.keys())) {
+          if (key.startsWith("dm_") && !loadedDirectKeys.has(key)) chatStateMap.delete(key);
+        }
+        renderUnifiedChatsList();
       });
 
       listenAppValue(ref(db, "groups"), async snap => {
