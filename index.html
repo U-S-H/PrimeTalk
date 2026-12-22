@@ -1471,7 +1471,8 @@
     .pt-auth-eye { border:0; background:none; color:#91a5aa; padding:8px 2px; cursor:pointer; }
     .pt-auth-terms { display:flex; align-items:flex-start; gap:9px; margin:15px 0; color:#aebdc1; font-size:.7rem; line-height:1.5; }
     .pt-auth-terms input { width:15px; height:15px; margin-top:1px; accent-color:#00a884; flex-shrink:0; }
-    .pt-auth-terms label { cursor:pointer; }
+    .pt-auth-terms label { cursor:pointer; flex:1; }
+    .pt-auth-terms-link { border:0; background:none; color:#62daba; font-size:.7rem; font-weight:700; cursor:pointer; padding:0; }
     .pt-auth-actions { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
     .pt-auth-submit { min-height:47px; border-radius:13px; font-size:.82rem; }
     .pt-auth-create { color:#eafff8; background:linear-gradient(110deg,#087f69,#00a884); }
@@ -1623,7 +1624,7 @@
           <div class="pt-auth-input-wrap"><i class="fa-solid fa-lock"></i><input type="password" id="auth-password" autocomplete="current-password" required minlength="6" placeholder="Enter your password" /><button type="button" id="auth-password-toggle" class="pt-auth-eye" aria-label="Show password" aria-pressed="false"><i class="fa-regular fa-eye"></i></button></div>
           <div id="pt-password-strength" class="pt-password-strength hidden" aria-live="polite"><span></span><small></small></div>
         </div>
-        <div class="pt-auth-terms"><input type="checkbox" id="terms-check" required /><label for="terms-check">I agree to the <button type="button" onclick="showLegalModal()">Terms &amp; Privacy Notice</button></label></div>
+        <div class="pt-auth-terms"><input type="checkbox" id="terms-check" required /><label for="terms-check">I agree to the Terms &amp; Privacy Notice.</label><button type="button" class="pt-auth-terms-link" onclick="showLegalModal()">Read</button></div>
         <div class="pt-auth-actions"><button type="button" id="email-login-btn" class="btn pt-auth-submit"><i class="fa-solid fa-right-to-bracket"></i> Login</button><button type="button" id="email-register-btn" class="btn pt-auth-submit pt-auth-create"><i class="fa-solid fa-user-plus"></i> Create Free Account</button></div>
         <p class="pt-auth-switch">New to PrimeTalk? <button type="button" onclick="showAuthPage('register')">Create a free account</button></p>
         <p class="pt-auth-switch pt-auth-existing">Already have an account? <button type="button" onclick="showAuthPage('login')">Login</button></p>
