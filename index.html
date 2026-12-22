@@ -3726,11 +3726,18 @@
       });
     }
 
+    // Batch chat-list filtering while the user is typing to avoid repeatedly
+    // scanning a large list for every single keystroke.
+    let chatListFilterTimer = null;
     window.filterChatsList = function(keyword) {
-      const q = (keyword || "").toLowerCase();
-      document.querySelectorAll("#chats-list-container .chat-item").forEach(item => {
-        item.style.display = item.innerText.toLowerCase().includes(q) ? "flex" : "none";
-      });
+      if (chatListFilterTimer) clearTimeout(chatListFilterTimer);
+      const query = String(keyword || "").toLowerCase();
+      chatListFilterTimer = setTimeout(() => {
+        chatListFilterTimer = null;
+        document.querySelectorAll("#chats-list-container .chat-item").forEach(item => {
+          item.style.display = item.innerText.toLowerCase().includes(query) ? "flex" : "none";
+        });
+      }, 90);
     };
 
     window.openActiveChat = async function(id, name, isGroup) {
