@@ -3858,14 +3858,14 @@
           const videoUrl = safeMediaUrl(m.mediaUrl, "video");
           content = videoUrl ? `
             <div style="width:170px; height:170px; border-radius:50%; overflow:hidden; border:3px solid var(--primary); background:#000;">
-              <video src="${escapeHTML(videoUrl)}" controls playsinline loop style="width:100%; height:100%; object-fit:cover;"></video>
+              <video src="${escapeHTML(videoUrl)}" controls playsinline loop preload="none" style="width:100%; height:100%; object-fit:cover;"></video>
             </div>
             <div style="font-size:0.74rem; margin-top:4px; text-align:center;">📹 Round Video Note</div>`
             : '<span class="empty-state-box">Video unavailable</span>';
         } else if (m.type === "image") {
           const imageUrl = safeMediaUrl(m.mediaUrl, "image");
           content = imageUrl
-            ? `<img src="${escapeHTML(imageUrl)}" onclick="openMediaLightbox(${jsStringArg(imageUrl)})" style="max-width:100%; border-radius:10px; display:block; margin-bottom:4px; cursor:pointer;" /><span style="font-size:0.85rem;">${formattedText}</span>`
+            ? `<img src="${escapeHTML(imageUrl)}" loading="lazy" decoding="async" onclick="openMediaLightbox(${jsStringArg(imageUrl)})" style="max-width:100%; border-radius:10px; display:block; margin-bottom:4px; cursor:pointer;" /><span style="font-size:0.85rem;">${formattedText}</span>`
             : `<span class="empty-state-box">Image unavailable</span><span style="font-size:0.85rem;">${formattedText}</span>`;
         } else if (m.type === "audio") {
           const audioUrl = safeMediaUrl(m.mediaUrl, "audio");
@@ -4576,7 +4576,7 @@
           if (vaultFilter && !`${m.senderName || ""} ${m.fileName || ""} ${m.text || ""}`.toLowerCase().includes(vaultFilter)) return;
           if (category === "photos" && m.type === "image" && m.mediaUrl) {
             const imageUrl = safeMediaUrl(m.mediaUrl, "image");
-            if (imageUrl) items.push(`<img src="${escapeHTML(imageUrl)}" onclick="openMediaLightbox(${jsStringArg(imageUrl)})" style="width:100%; height:110px; object-fit:cover; border-radius:10px; cursor:pointer;" />`);
+            if (imageUrl) items.push(`<img src="${escapeHTML(imageUrl)}" loading="lazy" decoding="async" onclick="openMediaLightbox(${jsStringArg(imageUrl)})" style="width:100%; height:110px; object-fit:cover; border-radius:10px; cursor:pointer;" />`);
           } else if (category === "videos" && (m.type === "video" || m.type === "round_video") && m.mediaUrl) {
             const videoUrl = safeMediaUrl(m.mediaUrl, "video");
             if (videoUrl) items.push(`<video src="${escapeHTML(videoUrl)}" controls preload="none" playsinline style="width:100%; height:110px; border-radius:10px; background:#000;"></video>`);
