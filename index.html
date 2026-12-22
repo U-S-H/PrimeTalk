@@ -4043,7 +4043,16 @@
         }
       }
       matches = matchesDirectory(legacyUsersCache || []);
-      if (matches.length) return matches.slice(0, 40);
+      if (matches.length) {
+        // Gradually backfill only the legacy accounts actually discovered.
+        // This avoids a risky full-database migration from every user's browser.
+        matches.forEach(user => {
+          syncUserDirectoryProfile(user).catch(error =>
+            console.warn("PrimeTalk discovered-user directory backfill failed:", error)
+          );
+        });
+        return matches.slice(0, 40);
+      }
       if (!firestoreSucceeded && compactOutcome.status === "rejected" && !legacyUsersCache) {
         throw new Error("All user directories are unavailable. Check Firebase access and connection.");
       }
