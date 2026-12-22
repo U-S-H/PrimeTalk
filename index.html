@@ -1689,20 +1689,6 @@
     </div>
   </div>
 
-  <div id="whiteboard-modal" class="modal-overlay hidden">
-    <div class="modal-content" style="max-width:580px;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3><i class="fa-solid fa-code"></i> Live Code &amp; Notes Collab</h3>
-        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('whiteboard-modal')"></i>
-      </div>
-      <textarea id="collab-text-editor" rows="8" placeholder="// Write shared code, specs, or meeting notes..." style="font-family:monospace; margin-bottom:12px;"></textarea>
-      <div style="display:flex; gap:10px;">
-        <button type="button" class="btn btn-sm" style="flex:1;" onclick="shareCodeSnippetToChat()">Share to Chat</button>
-        <button type="button" class="btn btn-sm btn-danger" style="flex:1;" onclick="closeModal('whiteboard-modal')">Close</button>
-      </div>
-    </div>
-  </div>
-
   <!-- MAIN APPLICATION INTERFACE -->
   <div class="app-container">
     <div class="app-header">
@@ -2506,7 +2492,7 @@
 
     window.openModal = id => document.getElementById(id)?.classList.remove("hidden");
     window.closeModal = id => document.getElementById(id)?.classList.add("hidden");
-    window.openWhiteboardModal = () => openModal("whiteboard-modal");
+
 
     function updatePinIndicatorUI() {
       const pin = localStorage.getItem("pt_v6_local_pin") || "";
@@ -4274,46 +4260,6 @@
       }
     };
 
-    window.promptCreateTask = function() {
-      const title = prompt("Task Title:", "Verify WebRTC screen share");
-      if (!title) return;
-      const assignee = prompt("Assignee:", currentUserProfile?.name || "Team");
-      sendMsgPayload({ text: `📋 [Task] ${title} • Owner: ${assignee} • Status: In Progress`, type: "text" });
-    };
-
-    window.promptSplitBill = function() {
-      const desc = prompt("Expense Description:", "Team Dinner");
-      if (!desc) return;
-      const amt = parseFloat(prompt("Total Amount:", "120") || "0");
-      const count = Math.max(1, parseInt(prompt("Split People:", "3") || "1", 10));
-      sendMsgPayload({ text: `💸 [Split Bill] ${desc}: $${amt.toFixed(2)} ÷ ${count} = $${(amt / count).toFixed(2)} each`, type: "text" });
-    };
-
-    window.scheduleMessagePrompt = function() {
-      if (!activeChatRoom) return;
-      const text = prompt("Message to schedule:", "");
-      if (!text) return;
-      const delaySec = Math.max(2, parseInt(prompt("Send after how many seconds?", "10") || "10", 10));
-      const item = {
-        targetId: activeChatRoom.id,
-        targetName: activeChatRoom.name,
-        isGroup: activeChatRoom.isGroup,
-        text,
-        deliverAt: Date.now() + delaySec * 1000
-      };
-      demoStore.scheduled.push(item);
-      localStorage.setItem("pt_v6_scheduled", JSON.stringify(demoStore.scheduled));
-      showToast(`Scheduled for ${delaySec}s.`);
-      setTimeout(() => {
-        const idx = demoStore.scheduled.indexOf(item);
-        if (idx !== -1) {
-          demoStore.scheduled.splice(idx, 1);
-          localStorage.setItem("pt_v6_scheduled", JSON.stringify(demoStore.scheduled));
-          sendMsgPayload({ text: `⏰ [Scheduled] ${text}`, type: "text" });
-        }
-      }, delaySec * 1000);
-    };
-
     window.openScheduledQueueModal = function() {
       openModal("scheduled-queue-modal");
       const box = document.getElementById("scheduled-queue-list");
@@ -4457,12 +4403,7 @@
       document.body.appendChild(box);
     };
 
-    window.shareCodeSnippetToChat = function() {
-      const code = document.getElementById("collab-text-editor")?.value.trim() || "";
-      if (!code) { showToast("Write a code snippet or note first.", "warn"); return; }
-      sendMsgPayload({ text: `💻 [Shared Snippet]:\n${code}`, type: "text" });
-      closeModal("whiteboard-modal");
-    };
+
 
     let galleryLoadToken = 0;
     window.switchGalleryTab = async function(category, evTarget) {
