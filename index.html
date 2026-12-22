@@ -4111,25 +4111,18 @@
         byUid.set(uid, { ...(byUid.get(uid) || {}), ...user, uid });
       });
 
-      // Firestore is the primary indexed directory. Query it alongside the
-      // compact RTDB directory so either source can still return results.
+      // Fast path: use indexed Firestore prefix queries first. Avoid downloading
+      // the entire Realtime Database directory on every keystroke.
       const usersRef = collection(firestore, "userDirectory");
       const queries = [
-        firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40)),
-        firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40)),
-        firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40)),
-        firestoreQuery(usersRef, orderBy("name"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))
+        firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
+        firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
+        firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
+        firestoreQuery(usersRef, orderBy("name"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25))
       ];
-      const [firestoreResults, compactOutcome] = await Promise.all([
-        Promise.allSettled(queries.map(q => searchWithTimeout(getDocs(q), 5000, "Firestore user search"))),
-        searchWithTimeout(get(ref(db, "user_directory")), 5000, "Realtime user directory")
-          .then(snapshot => ({
-            status: "fulfilled",
-            users: Object.entries(snapshot.val() || {}).map(([uid, user]) => ({ ...user, uid: user.uid || uid }))
-          }))
-          .catch(error => ({ status: "rejected", error }))
-      ]);
-
+      const firestoreResults = await Promise.allSettled(
+        queries.map(q => searchWithTimeout(getDocs(q), 4500, "Firestore user search"))
+      );
       let firestoreSucceeded = false;
       firestoreResults.forEach(result => {
         if (result.status !== "fulfilled") {
@@ -4139,14 +4132,27 @@
         firestoreSucceeded = true;
         result.value.forEach(item => byUid.set(item.id, { ...item.data(), uid: item.id }));
       });
-      if (compactOutcome.status === "fulfilled") addUsers(compactOutcome.users);
-      else console.warn("PrimeTalk compact RTDB directory failed:", compactOutcome.error);
 
       let matches = matchesDirectory(Array.from(byUid.values()));
       if (matches.length) return matches.slice(0, 40);
 
-      // Compatibility fallback for older accounts not yet copied into either
-      // compact directory. Only slim searchable fields are cached; no avatars.
+      // Compatibility fallback runs only when Firestore has no match or is
+      // unavailable. It preserves older accounts without burdening normal searches.
+      let compactUsers = [];
+      let compactError = null;
+      try {
+        const snapshot = await searchWithTimeout(get(ref(db, "user_directory")), 4500, "Realtime user directory");
+        compactUsers = Object.entries(snapshot.val() || {}).map(([uid, user]) => ({ ...user, uid: user.uid || uid }));
+      } catch (error) {
+        compactError = error;
+        console.warn("PrimeTalk compact RTDB directory failed:", error);
+      }
+      addUsers(compactUsers);
+      matches = matchesDirectory(Array.from(byUid.values()));
+      if (matches.length) return matches.slice(0, 40);
+
+      // Final legacy fallback is intentionally rare and cached for this page
+      // session. It is not downloaded in parallel with every normal search.
       if (!legacyUsersCache) {
         if (!legacyUsersPromise) {
           const pending = get(ref(db, "users")).then(snapshot => {
@@ -4170,7 +4176,7 @@
           }).catch(() => {});
         }
         try {
-          await searchWithTimeout(legacyUsersPromise, 7000, "Registered users directory");
+          await searchWithTimeout(legacyUsersPromise, 6500, "Registered users directory");
         } catch (error) {
           console.warn("PrimeTalk legacy directory fallback failed:", error);
           if (legacyUsersPromise) legacyUsersPromise = null;
@@ -4178,8 +4184,6 @@
       }
       matches = matchesDirectory(legacyUsersCache || []);
       if (matches.length) {
-        // Gradually backfill only the legacy accounts actually discovered.
-        // This avoids a risky full-database migration from every user's browser.
         matches.forEach(user => {
           syncUserDirectoryProfile(user).catch(error =>
             console.warn("PrimeTalk discovered-user directory backfill failed:", error)
@@ -4187,7 +4191,7 @@
         });
         return matches.slice(0, 40);
       }
-      if (!firestoreSucceeded && compactOutcome.status === "rejected" && !legacyUsersCache) {
+      if (!firestoreSucceeded && compactError && !legacyUsersCache) {
         throw new Error("All user directories are unavailable. Check Firebase access and connection.");
       }
       return [];
