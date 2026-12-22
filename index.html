@@ -1858,122 +1858,122 @@
     ".write": false,
     "users": {
       "$uid": {
-        ".read": "auth != null &amp;&amp; auth.uid == $uid",
-        ".write": "auth != null &amp;&amp; auth.uid == $uid"
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
       }
     },
     "user_directory": {
+      ".read": "auth != null",
       "$uid": {
-        ".read": "auth != null",
-        ".write": "auth != null &amp;&amp; auth.uid == $uid"
+        ".write": "auth != null && auth.uid == $uid"
       }
     },
     "accepted_chats": {
       "$uid": {
-        ".read": "auth != null &amp;&amp; auth.uid == $uid",
+        ".read": "auth != null && auth.uid == $uid",
         "$contactUid": {
-          ".write": "auth != null &amp;&amp; (auth.uid == $uid || (auth.uid == $contactUid &amp;&amp; root.child('friend_requests').child(auth.uid).child($uid).exists()))"
+          ".write": "auth != null && (auth.uid == $uid || (auth.uid == $contactUid && root.child('friend_requests').child(auth.uid).child($uid).exists()))"
         }
       }
     },
     "friend_requests": {
       "$uid": {
-        ".read": "auth != null &amp;&amp; auth.uid == $uid",
+        ".read": "auth != null && auth.uid == $uid",
         "$senderUid": {
-          ".write": "auth != null &amp;&amp; (auth.uid == $uid || (auth.uid == $senderUid &amp;&amp; newData.exists() &amp;&amp; newData.child('uid').val() == auth.uid))"
+          ".write": "auth != null && (auth.uid == $uid || (auth.uid == $senderUid && newData.exists() && newData.child('uid').val() == auth.uid))"
         }
       }
     },
     "friend_request_status": {
       "$senderUid": {
-        ".read": "auth != null &amp;&amp; auth.uid == $senderUid",
+        ".read": "auth != null && auth.uid == $senderUid",
         "$targetUid": {
-          ".write": "auth != null &amp;&amp; auth.uid == $targetUid"
+          ".write": "auth != null && auth.uid == $targetUid"
         }
       }
     },
     "direct_chat_members": {
       "$roomId": {
         "$uid": {
-          ".read": "auth != null &amp;&amp; auth.uid == $uid",
-          ".write": "auth != null &amp;&amp; auth.uid == $uid &amp;&amp; newData.isString() &amp;&amp; root.child('accepted_chats').child(auth.uid).child(newData.val()).exists() &amp;&amp; $roomId == (auth.uid &lt; newData.val() ? auth.uid + '_' + newData.val() : newData.val() + '_' + auth.uid)"
+          ".read": "auth != null && auth.uid == $uid",
+          ".write": "auth != null && auth.uid == $uid && newData.isString() && root.child('accepted_chats').child(auth.uid).child(newData.val()).exists() && $roomId == (auth.uid < newData.val() ? auth.uid + '_' + newData.val() : newData.val() + '_' + auth.uid)"
         }
       }
     },
     "direct_messages": {
       "$roomId": {
-        ".read": "auth != null &amp;&amp; root.child('direct_chat_members').child($roomId).child(auth.uid).exists()",
-        ".write": "auth != null &amp;&amp; root.child('direct_chat_members').child($roomId).child(auth.uid).exists()"
+        ".read": "auth != null && root.child('direct_chat_members').child($roomId).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('direct_chat_members').child($roomId).child(auth.uid).exists()"
       }
     },
     "groups": {
+      ".read": "auth != null",
       "$groupId": {
-        ".read": "auth != null",
-        ".write": "auth != null &amp;&amp; ((!data.exists() &amp;&amp; newData.child('ownerUid').val() == auth.uid) || data.child('ownerUid').val() == auth.uid)"
+        ".write": "auth != null && ((!data.exists() && newData.child('ownerUid').val() == auth.uid) || data.child('ownerUid').val() == auth.uid)"
       }
     },
     "group_members": {
       "$groupId": {
-        ".read": "auth != null &amp;&amp; root.child('group_members').child($groupId).child(auth.uid).exists()",
+        ".read": "auth != null && root.child('group_members').child($groupId).child(auth.uid).exists()",
         "$memberUid": {
-          ".write": "auth != null &amp;&amp; (root.child('groups').child($groupId).child('ownerUid').val() == auth.uid || root.child('group_members').child($groupId).child(auth.uid).child('role').val() == 'admin' || root.child('group_members').child($groupId).child(auth.uid).child('role').val() == 'co-admin')"
+          ".write": "auth != null && (root.child('groups').child($groupId).child('ownerUid').val() == auth.uid || root.child('group_members').child($groupId).child(auth.uid).child('role').val() == 'admin' || root.child('group_members').child($groupId).child(auth.uid).child('role').val() == 'co-admin')"
         }
       }
     },
     "group_messages": {
       "$groupId": {
-        ".read": "auth != null &amp;&amp; root.child('group_members').child($groupId).child(auth.uid).exists()",
-        ".write": "auth != null &amp;&amp; root.child('group_members').child($groupId).child(auth.uid).exists()"
+        ".read": "auth != null && root.child('group_members').child($groupId).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('group_members').child($groupId).child(auth.uid).exists()"
       }
     },
     "typing": {
       "$roomId": {
-        ".read": "auth != null &amp;&amp; (root.child('direct_chat_members').child($roomId).child(auth.uid).exists() || root.child('group_members').child($roomId).child(auth.uid).exists())",
+        ".read": "auth != null && (root.child('direct_chat_members').child($roomId).child(auth.uid).exists() || root.child('group_members').child($roomId).child(auth.uid).exists())",
         "$uid": {
-          ".write": "auth != null &amp;&amp; auth.uid == $uid &amp;&amp; (root.child('direct_chat_members').child($roomId).child(auth.uid).exists() || root.child('group_members').child($roomId).child(auth.uid).exists())"
+          ".write": "auth != null && auth.uid == $uid && (root.child('direct_chat_members').child($roomId).child(auth.uid).exists() || root.child('group_members').child($roomId).child(auth.uid).exists())"
         }
       }
     },
     "pinned_message": {
       "$roomId": {
-        ".read": "auth != null &amp;&amp; (root.child('direct_chat_members').child($roomId).child(auth.uid).exists() || root.child('group_members').child($roomId).child(auth.uid).exists())",
-        ".write": "auth != null &amp;&amp; (root.child('direct_chat_members').child($roomId).child(auth.uid).exists() || root.child('group_members').child($roomId).child(auth.uid).exists())"
+        ".read": "auth != null && (root.child('direct_chat_members').child($roomId).child(auth.uid).exists() || root.child('group_members').child($roomId).child(auth.uid).exists())",
+        ".write": "auth != null && (root.child('direct_chat_members').child($roomId).child(auth.uid).exists() || root.child('group_members').child($roomId).child(auth.uid).exists())"
       }
     },
     "status": {
       "$uid": {
         ".read": "auth != null",
-        ".write": "auth != null &amp;&amp; auth.uid == $uid"
+        ".write": "auth != null && auth.uid == $uid"
       }
     },
     "statuses": {
+      ".read": "auth != null",
       "$uid": {
-        ".read": "auth != null",
-        ".write": "auth != null &amp;&amp; auth.uid == $uid"
+        ".write": "auth != null && auth.uid == $uid"
       }
     },
     "pins": {
       "$uid": {
-        ".read": "auth != null &amp;&amp; auth.uid == $uid",
-        ".write": "auth != null &amp;&amp; auth.uid == $uid"
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
       }
     },
     "archives": {
       "$uid": {
-        ".read": "auth != null &amp;&amp; auth.uid == $uid",
-        ".write": "auth != null &amp;&amp; auth.uid == $uid"
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
       }
     },
     "blocks": {
       "$uid": {
-        ".read": "auth != null &amp;&amp; auth.uid == $uid",
-        ".write": "auth != null &amp;&amp; auth.uid == $uid"
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
       }
     },
     "starred_messages": {
       "$uid": {
-        ".read": "auth != null &amp;&amp; auth.uid == $uid",
-        ".write": "auth != null &amp;&amp; auth.uid == $uid"
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid"
       }
     }
   }
