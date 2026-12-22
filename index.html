@@ -2319,11 +2319,11 @@
         : "No audit logs recorded yet.";
     }
 
-    function compressImageDataUrl(dataUrl, maxWidth = 540, quality = 0.72) {
+    function compressImageDataUrl(dataUrl, maxWidth = 360, quality = 0.68) {
       return new Promise(resolve => {
         const img = new Image();
         img.onload = () => {
-          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const scale = Math.min(1, maxWidth / Math.max(img.width, img.height));
           const canvas = document.createElement("canvas");
           canvas.width = Math.round(img.width * scale);
           canvas.height = Math.round(img.height * scale);
@@ -2804,7 +2804,7 @@
             reader.onerror = () => reject(new Error("Could not read the selected profile picture."));
             reader.readAsDataURL(fileInput.files[0]);
           });
-          avatar = await compressImageDataUrl(avatar, 480, 0.72);
+          avatar = await compressImageDataUrl(avatar, 360, 0.68);
         }
 
         const profile = {
@@ -2855,7 +2855,7 @@
       if (!file || !currentUserProfile) return;
       const reader = new FileReader();
       reader.onload = async ev => {
-        const compressed = await compressImageDataUrl(ev.target.result, 500, 0.72);
+        const compressed = await compressImageDataUrl(ev.target.result, 360, 0.68);
         currentUserProfile.avatar = compressed;
         document.getElementById("profile-page-avatar").innerHTML = `<img src="${compressed}" />`;
         if (!isDemoMode) {
