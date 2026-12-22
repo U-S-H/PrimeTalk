@@ -1713,10 +1713,6 @@
         </span>
       </div>
       <div style="display:flex; gap:10px; color:var(--text-muted); align-items:center; font-size:1rem;">
-        <i class="fa-solid fa-terminal" style="cursor:pointer;" title="Command Palette (Ctrl+K)" onclick="openCommandPaletteModal()"></i>
-        <i class="fa-solid fa-clock" style="cursor:pointer;" title="Scheduled Messages Queue" onclick="openScheduledQueueModal()"></i>
-        <i class="fa-solid fa-bullhorn" style="cursor:pointer;" title="Broadcast" onclick="openModal('broadcast-modal')"></i>
-        <i class="fa-solid fa-video" style="cursor:pointer;" title="Conference Rooms" onclick="openModal('multi-room-modal')"></i>
         <i class="fa-solid fa-users" style="cursor:pointer;" title="Create Group" onclick="openModal('create-group-modal')"></i>
         <button type="button" id="install-pwa-btn" class="install-pwa-btn" onclick="openDownloadAppModal()">
           <i class="fa-solid fa-download"></i> Install App
@@ -1742,7 +1738,6 @@
       <div style="padding:7px 16px; background:var(--sidebar-bg); display:flex; justify-content:space-between; font-size:0.78rem; color:var(--primary); border-bottom:1px solid var(--border-color);">
         <span style="cursor:pointer;" onclick="openArchivedModal()"><i class="fa-solid fa-box-archive"></i> Archived</span>
         <span style="cursor:pointer;" onclick="openStarredModal()"><i class="fa-solid fa-star"></i> Starred</span>
-        <span style="cursor:pointer;" onclick="openScheduledQueueModal()"><i class="fa-solid fa-clock"></i> Scheduled</span>
       </div>
 
       <div id="chats-list-container" style="flex:1;"></div>
@@ -2045,16 +2040,11 @@
             <button type="button" class="header-action-btn" title="Clear Chat" onclick="clearCurrentChatMessages()"><i class="fa-solid fa-broom"></i></button>
             <button type="button" class="header-action-btn" title="Share Contact Card" onclick="shareContactCard()"><i class="fa-solid fa-address-card"></i></button>
             <button type="button" class="header-action-btn" title="Archive Chat" onclick="toggleArchiveCurrentChat()"><i class="fa-solid fa-box-archive"></i></button>
-            <button type="button" class="header-action-btn" title="Create Task" onclick="promptCreateTask()"><i class="fa-solid fa-square-check"></i></button>
-            <button type="button" class="header-action-btn" title="Split Bill" onclick="promptSplitBill()"><i class="fa-solid fa-file-invoice-dollar"></i></button>
-            <button type="button" class="header-action-btn" title="Create Poll" onclick="promptCreateInteractivePoll()"><i class="fa-solid fa-square-poll-vertical"></i></button>
             <button type="button" class="header-action-btn" title="Report" onclick="promptReportMessage()"><i class="fa-solid fa-triangle-exclamation"></i></button>
-            <button type="button" class="header-action-btn" title="Code / Notes" onclick="openWhiteboardModal()"><i class="fa-solid fa-code"></i></button>
             <button type="button" class="header-action-btn" title="Search in Chat" onclick="toggleInChatSearch()"><i class="fa-solid fa-magnifying-glass"></i></button>
             <button type="button" class="header-action-btn" title="Audio Call" onclick="startWebRTCCall('audio')"><i class="fa-solid fa-phone"></i></button>
             <button type="button" class="header-action-btn" title="Video Call" onclick="startWebRTCCall('video')"><i class="fa-solid fa-video"></i></button>
             <button type="button" class="header-action-btn" title="Pin Chat" onclick="togglePinCurrentChat()"><i class="fa-solid fa-thumbtack"></i></button>
-            <button type="button" class="header-action-btn" title="Schedule Message" onclick="scheduleMessagePrompt()"><i class="fa-solid fa-clock"></i></button>
             <button type="button" class="header-action-btn" title="Block User" onclick="toggleBlockUser()"><i class="fa-solid fa-ban"></i></button>
           </div>
         </div>
