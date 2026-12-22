@@ -1,7 +1,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>PrimeTalk Enterprise— Real-Time Messaging, Threads, Calls & Workspace</title>
   <meta name="description" content="PrimeTalk Enterprise v6.3 messenger, topic threads, collaboration workspace, governance suite, and WebRTC super app." />
   <meta name="theme-color" content="#0b141a" />
@@ -1400,7 +1400,7 @@
   </style>
 </head>
 <body>
-  <div id="offline-status-banner" class="offline-banner hidden">
+  <div id="offline-status-banner" class="offline-banner hidden" role="status" aria-live="polite">
     <i class="fa-solid fa-wifi"></i> You are offline. Messages and actions will sync when connection returns.
   </div>
 
@@ -1409,7 +1409,7 @@
     <i class="fa-solid fa-xmark" style="cursor:pointer;" onclick="document.getElementById('global-broadcast-banner').classList.add('hidden')"></i>
   </div>
 
-  <div id="pt-toast-container" class="pt-toast-container"></div>
+  <div id="pt-toast-container" class="pt-toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <div id="maintenance-screen" class="maintenance-overlay hidden">
     <div style="font-size:3.2rem; color:var(--vip-gold); margin-bottom:12px;"><i class="fa-solid fa-screwdriver-wrench"></i></div>
