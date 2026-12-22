@@ -3562,6 +3562,13 @@
       }
 
       let firstMessageSnapshotReceived = false;
+      if (!cachedMsgs) {
+        readIndexedDbMessages(roomId, uid).then(indexedDbMsgs => {
+          if (!indexedDbMsgs || firstMessageSnapshotReceived || openToken !== activeChatOpenToken) return;
+          if (activeChatRoom?.id !== id) return;
+          renderMessagesCollection(roomId, msgEndpoint, mergeRoomMessagesWithPending(roomId, indexedDbMsgs), isGroup, name, false);
+        });
+      }
       const messageRef = query(ref(db, msgEndpoint), limitToLast(activeMessageLimit));
       const messageLoadTimer = setTimeout(async () => {
         if (firstMessageSnapshotReceived || openToken !== activeChatOpenToken) return;
@@ -3608,6 +3615,49 @@
 
     const MSG_CACHE_PREFIX = "pt_v6_msgs_";
     const pendingOptimisticMsgs = new Map(); // roomId -> Map(tempKey, msgObj)
+    const PT_CHAT_CACHE_DB = "primetalk-chat-cache-v1";
+    let ptChatCacheDbPromise = null;
+
+    // IndexedDB is an asynchronous secondary cache; Firebase remains the source of truth.
+    // Keep localStorage as the fast legacy cache and fallback for browsers without IndexedDB.
+    function openPtChatCacheDb() {
+      if (!("indexedDB" in window)) return Promise.resolve(null);
+      if (ptChatCacheDbPromise) return ptChatCacheDbPromise;
+      ptChatCacheDbPromise = new Promise(resolve => {
+        try {
+          const request = indexedDB.open(PT_CHAT_CACHE_DB, 1);
+          request.onupgradeneeded = () => {
+            const dbHandle = request.result;
+            if (!dbHandle.objectStoreNames.contains("messages")) {
+              dbHandle.createObjectStore("messages", { keyPath: "key" });
+            }
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = request.onblocked = () => resolve(null);
+        } catch (error) {
+          resolve(null);
+        }
+      });
+      return ptChatCacheDbPromise;
+    }
+
+    function chatCacheKey(roomId, uid = currentUser?.uid || "demo_user") {
+      return `${uid}:${roomId}`;
+    }
+
+    async function readIndexedDbMessages(roomId, uid = currentUser?.uid || "demo_user") {
+      try {
+        const dbHandle = await openPtChatCacheDb();
+        if (!dbHandle) return null;
+        return await new Promise(resolve => {
+          const request = dbHandle.transaction("messages", "readonly").objectStore("messages").get(chatCacheKey(roomId, uid));
+          request.onsuccess = () => resolve(request.result?.messages || null);
+          request.onerror = () => resolve(null);
+        });
+      } catch (error) {
+        return null;
+      }
+    }
 
     function readCachedMessages(roomId) {
       try {
@@ -3620,12 +3670,24 @@
     }
 
     function writeCachedMessages(roomId, data) {
+      const entries = Object.entries(data || {})
+        .filter(([k]) => !String(k).startsWith("pending_"))
+        .slice(-80);
+      const messages = Object.fromEntries(entries);
       try {
-        const entries = Object.entries(data || {})
-          .filter(([k]) => !String(k).startsWith("pending_"))
-          .slice(-80);
-        localStorage.setItem(MSG_CACHE_PREFIX + roomId, JSON.stringify(Object.fromEntries(entries)));
+        localStorage.setItem(MSG_CACHE_PREFIX + roomId, JSON.stringify(messages));
       } catch (e) {}
+      openPtChatCacheDb().then(dbHandle => {
+        if (!dbHandle) return;
+        try {
+          const tx = dbHandle.transaction("messages", "readwrite");
+          tx.objectStore("messages").put({
+            key: chatCacheKey(roomId),
+            messages,
+            updatedAt: Date.now()
+          });
+        } catch (error) {}
+      }).catch(() => {});
     }
 
     function mergeRoomMessagesWithPending(roomId, serverData) {
