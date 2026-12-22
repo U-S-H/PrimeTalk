@@ -4205,16 +4205,11 @@
         if (isDemoMode) { showToast("Demo request sent to @" + targetUsername + "."); return; }
         if (!currentUserProfile?.name || !currentUserProfile?.username) throw new Error("Your profile is incomplete. Please finish profile setup first.");
 
-        // Bound the preflight reads so a stalled RTDB connection cannot leave
-        // the Add Friend action spinning without feedback.
-        const [friendSnap, outgoingSnap, incomingSnap] = await Promise.all([
-          searchWithTimeout(get(ref(db, "accepted_chats/" + currentUser.uid + "/" + targetUid)), 5000, "Friend check"),
-          searchWithTimeout(get(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid)), 5000, "Outgoing request check"),
-          searchWithTimeout(get(ref(db, "friend_requests/" + currentUser.uid + "/" + targetUid)), 5000, "Incoming request check")
-        ]);
-        if (friendSnap.exists()) { showToast("You are already connected with this user."); return; }
-        if (outgoingSnap.exists()) { showToast("Friend request already sent."); return; }
-        if (incomingSnap.exists()) { showToast("This user has already requested you. Open Requests to accept."); return; }
+        // Do not block sending on three extra relationship reads. The old
+        // outgoing preflight read queried friend_requests/{target}/{sender},
+        // which is the recipient's inbox path, not our outgoing status path.
+        // Search UI already displays known relationship state; the atomic
+        // multi-location write below is the authoritative send operation.
 
         const requestData = {
           uid: currentUser.uid,
