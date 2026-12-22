@@ -3958,13 +3958,17 @@
       const cached = userSearchCache.get(term);
       if (cached) return cached;
       const usersRef = collection(firestore, "userDirectory");
-      const [usernameSnap, nameSnap] = await Promise.all([
+      const legacyNameTerm = term.charAt(0).toUpperCase() + term.slice(1);
+      const [usernameSnap, nameSnap, legacyUsernameSnap, legacyNameSnap] = await Promise.all([
         getDocs(firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
-        getDocs(firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40)))
+        getDocs(firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
+        getDocs(firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))),
+        getDocs(firestoreQuery(usersRef, orderBy("name"), startAt(legacyNameTerm), endAt(legacyNameTerm + "\uf8ff"), firestoreLimit(40)))
       ]);
       const byUid = new Map();
-      usernameSnap.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }));
-      nameSnap.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }));
+      [usernameSnap, nameSnap, legacyUsernameSnap, legacyNameSnap].forEach(snapshot =>
+        snapshot.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }))
+      );
       const matches = Array.from(byUid.values()).slice(0, 40);
       userSearchCache.set(term, matches);
       if (userSearchCache.size > 30) userSearchCache.delete(userSearchCache.keys().next().value);
