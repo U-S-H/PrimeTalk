@@ -3970,65 +3970,16 @@
         const name = normalized(user.name || user.displayName);
         const username = normalized(user.username || user.userName);
         return name.includes(term) || username.includes(term);
-      }).slice(0, 40);
+      });
+      const byUid = new Map();
+      const addUsers = users => users.forEach(user => {
+        const uid = String(user.uid || "");
+        if (!uid || uid === currentUser?.uid) return;
+        byUid.set(uid, { ...(byUid.get(uid) || {}), ...user, uid });
+      });
 
-      // First use the compact, avatar-free directory.
-      if (!slimDirectoryCache) {
-        if (!slimDirectoryPromise) {
-          slimDirectoryPromise = get(ref(db, "user_directory"))
-            .then(snapshot => {
-              const raw = snapshot.val() || {};
-              slimDirectoryCache = Object.entries(raw).map(([uid, user]) => ({
-                ...user, uid: user.uid || uid
-              }));
-              return slimDirectoryCache;
-            })
-            .finally(() => { slimDirectoryPromise = null; });
-        }
-        try {
-          await searchWithTimeout(slimDirectoryPromise, 3500, "Realtime user directory");
-        } catch (rtdbError) {
-          console.warn("PrimeTalk compact directory unavailable:", rtdbError);
-        }
-      }
-
-      const compactMatches = matchesDirectory(slimDirectoryCache || []);
-      if (compactMatches.length) return compactMatches;
-
-      // Older registered accounts may exist only under users/{uid}.
-      // Read that legacy source as a fallback, then cache only searchable fields
-      // so base64 avatars are not retained in the search cache.
-      if (!legacyUsersCache) {
-        if (!legacyUsersPromise) {
-          legacyUsersPromise = get(ref(db, "users"))
-            .then(snapshot => {
-              const raw = snapshot.val() || {};
-              legacyUsersCache = Object.entries(raw)
-                .filter(([, user]) => user && user.isProfileComplete !== false)
-                .map(([uid, user]) => ({
-                  uid,
-                  name: user.name || user.displayName || "",
-                  username: user.username || user.userName || "",
-                  accountType: user.accountType || "personal",
-                  isVip: Boolean(user.isVip),
-                  vipLevel: Number(user.vipLevel || 0),
-                  vipFrame: user.vipFrame || ""
-                }));
-              return legacyUsersCache;
-            })
-            .finally(() => { legacyUsersPromise = null; });
-        }
-        try {
-          await searchWithTimeout(legacyUsersPromise, 7000, "Registered users directory");
-        } catch (legacyError) {
-          console.warn("PrimeTalk legacy registered-user search unavailable:", legacyError);
-        }
-      }
-
-      const legacyMatches = matchesDirectory(legacyUsersCache || []);
-      if (legacyMatches.length) return legacyMatches;
-
-      // Firestore directory fallback for profiles mirrored there but not in RTDB.
+      // Firestore is the primary indexed directory. Query it alongside the
+      // compact RTDB directory so either source can still return results.
       const usersRef = collection(firestore, "userDirectory");
       const queries = [
         firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40)),
@@ -4036,22 +3987,76 @@
         firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40)),
         firestoreQuery(usersRef, orderBy("name"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(40))
       ];
-      const snapshots = await Promise.allSettled(
-        queries.map(q => searchWithTimeout(getDocs(q), 5000, "Firestore user search"))
-      );
-      const byUid = new Map();
-      snapshots.forEach(result => {
+      const [firestoreResults, compactOutcome] = await Promise.all([
+        Promise.allSettled(queries.map(q => searchWithTimeout(getDocs(q), 5000, "Firestore user search"))),
+        searchWithTimeout(get(ref(db, "user_directory")), 5000, "Realtime user directory")
+          .then(snapshot => ({
+            status: "fulfilled",
+            users: Object.entries(snapshot.val() || {}).map(([uid, user]) => ({ ...user, uid: user.uid || uid }))
+          }))
+          .catch(error => ({ status: "rejected", error }))
+      ]);
+
+      let firestoreSucceeded = false;
+      firestoreResults.forEach(result => {
         if (result.status !== "fulfilled") {
           console.warn("PrimeTalk Firestore directory query failed:", result.reason);
           return;
         }
-        result.value.forEach(userDoc => byUid.set(userDoc.id, { ...userDoc.data(), uid: userDoc.id }));
+        firestoreSucceeded = true;
+        result.value.forEach(item => byUid.set(item.id, { ...item.data(), uid: item.id }));
       });
-      const firestoreMatches = matchesDirectory(Array.from(byUid.values()));
-      if (!firestoreMatches.length && snapshots.every(result => result.status === "rejected") && !legacyUsersCache) {
-        throw snapshots[0].reason || new Error("Registered user directories are unavailable.");
+      if (compactOutcome.status === "fulfilled") addUsers(compactOutcome.users);
+      else console.warn("PrimeTalk compact RTDB directory failed:", compactOutcome.error);
+
+      let matches = matchesDirectory(Array.from(byUid.values()));
+      if (matches.length) return matches.slice(0, 40);
+
+      // Compatibility fallback for older accounts not yet copied into either
+      // compact directory. Only slim searchable fields are cached; no avatars.
+      if (!legacyUsersCache) {
+        if (!legacyUsersPromise) {
+          const pending = get(ref(db, "users")).then(snapshot => {
+            legacyUsersCache = Object.entries(snapshot.val() || {})
+              .filter(([, user]) => user && user.isProfileComplete !== false)
+              .map(([uid, user]) => ({
+                uid,
+                name: user.name || user.displayName || "",
+                username: user.username || user.userName || "",
+                accountType: user.accountType || "personal",
+                isVip: Boolean(user.isVip),
+                vipLevel: Number(user.vipLevel || 0),
+                vipFrame: user.vipFrame || ""
+              }));
+            return legacyUsersCache;
+          });
+          legacyUsersPromise = pending;
+          pending.finally(() => {
+            if (legacyUsersPromise === pending) legacyUsersPromise = null;
+          }).catch(() => {});
+        }
+        try {
+          await searchWithTimeout(legacyUsersPromise, 7000, "Registered users directory");
+        } catch (error) {
+          console.warn("PrimeTalk legacy directory fallback failed:", error);
+          if (legacyUsersPromise) legacyUsersPromise = null;
+        }
       }
-      return firestoreMatches;
+      matches = matchesDirectory(legacyUsersCache || []);
+      if (matches.length) {
+        // Gradually backfill only the legacy accounts actually discovered.
+        // This avoids a risky full-database migration from every user's browser.
+        matches.forEach(user => {
+          syncUserDirectoryProfile(user).catch(error =>
+            console.warn("PrimeTalk discovered-user directory backfill failed:", error)
+          );
+        });
+        return matches.slice(0, 40);
+      }
+      if (!firestoreSucceeded && compactOutcome.status === "rejected" && !legacyUsersCache) {
+        throw new Error("All user directories are unavailable. Check Firebase access and connection.");
+      }
+      return [];
     }
 
     window.searchUsersDatabase = async function(keyword) {
@@ -4065,6 +4070,7 @@
       }
       container.innerHTML = '<div class="empty-state-box"><i class="fa-solid fa-spinner fa-spin"></i><span>Searching users…</span></div>';
       try {
+        const searchWork = (async () => {
         if (!isDemoMode && (!currentUser?.uid || !currentUserProfile)) {
           throw new Error("Please sign in and complete your profile before searching.");
         }
@@ -4121,8 +4127,11 @@
         });
         if (token !== window.__ptUserSearchToken) return;
         container.innerHTML = renderedUsers.join("");
+        })();
+        await searchWithTimeout(searchWork, 25000, "User search");
       } catch (err) {
         if (token !== window.__ptUserSearchToken) return;
+        window.__ptUserSearchToken++;
         console.error("PrimeTalk user search failed:", err);
         container.innerHTML = '<div class="empty-state-box">Search failed: ' + escapeHTML(err?.code || err?.message || "Please check your connection and try again.") + '</div>';
         showToast("User search failed. " + (err?.code || err?.message || "Please try again."), "error");
