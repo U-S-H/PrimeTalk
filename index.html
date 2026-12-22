@@ -4039,21 +4039,29 @@
           return;
         }
 
-        container.innerHTML = matches.map(user => {
-          const uid = String(user.uid);
-          const name = String(user.name || "PrimeTalk user");
-          const username = String(user.username || "user");
-          const avatar = user.avatar
-            ? '<img src="' + escapeHTML(user.avatar) + '" alt="" />'
-            : escapeHTML(name.substring(0, 2).toUpperCase());
+        const renderedUsers = await Promise.all(matches.map(async user => {
+          const uid = String(user.uid), name = String(user.name || user.displayName || "PrimeTalk user"), username = String(user.username || user.userName || "user");
+          const avatar = user.avatar ? '<img src="' + escapeHTML(user.avatar) + '" alt="" />' : escapeHTML(name.substring(0, 2).toUpperCase());
           const frame = String(user.vipFrame || "").replace(/[^a-zA-Z0-9_-]/g, "");
-          const action = "sendFriendRequest(decodeURIComponent('" + encodeURIComponent(uid) + "'),decodeURIComponent('" + encodeURIComponent(name) + "'),decodeURIComponent('" + encodeURIComponent(username) + "'))";
-          return '<div class="chat-item" style="justify-content:space-between;">' +
-            '<div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">' +
-            '<div class="avatar-container ' + frame + '"><div class="avatar">' + avatar + '</div></div>' +
-            '<div style="min-width:0;overflow:hidden;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;">@' + escapeHTML(username) + '</div></div></div>' +
-            '<button type="button" class="btn btn-sm" onclick="' + action + '">Add Friend</button></div>';
-        }).join("");
+          let label = "Add Friend", fn = "sendFriendRequest", disabled = "";
+          if (!isDemoMode && currentUser?.uid) {
+            try {
+              const [friend, status, incoming] = await Promise.all([
+                get(ref(db, "accepted_chats/" + currentUser.uid + "/" + uid)),
+                get(ref(db, "friend_request_status/" + currentUser.uid + "/" + uid)),
+                get(ref(db, "friend_requests/" + currentUser.uid + "/" + uid))
+              ]);
+              if (friend.exists()) { label = "Message"; fn = "openAcceptedFriendChat"; }
+              else if (incoming.exists()) { label = "Accept Request"; fn = "openIncomingRequests"; }
+              else if (status.exists() && status.val()?.status === "pending") { label = "Request Sent"; disabled = " disabled"; }
+              else if (status.exists() && status.val()?.status === "rejected") { label = "Request Rejected"; disabled = " disabled"; }
+            } catch (e) { console.warn("Friend status lookup failed:", uid, e); }
+          }
+          const args = "decodeURIComponent('" + encodeURIComponent(uid) + "'),decodeURIComponent('" + encodeURIComponent(name) + "'),decodeURIComponent('" + encodeURIComponent(username) + "')";
+          return '<div class="chat-item" style="justify-content:space-between;"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><div class="avatar-container ' + frame + '"><div class="avatar">' + avatar + '</div></div><div style="min-width:0;overflow:hidden;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;">@' + escapeHTML(username) + '</div></div></div><button type="button" class="btn btn-sm"' + disabled + ' onclick="' + fn + '(' + args + ')">' + label + '</button></div>';
+        }));
+        if (token !== window.__ptUserSearchToken) return;
+        container.innerHTML = renderedUsers.join("");
       } catch (err) {
         if (token !== window.__ptUserSearchToken) return;
         console.error("PrimeTalk user search failed:", err);
@@ -4075,10 +4083,12 @@
         if (friendSnap.exists()) { showToast("You are already connected with this user."); return; }
         if (outgoingSnap.exists()) { showToast("Friend request already sent."); return; }
         if (incomingSnap.exists()) { showToast("This user has already requested you. Open Requests to accept."); return; }
-        await set(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid), {
-          uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username, timestamp: serverTimestamp()
-        });
-        showToast("Friend request sent to @" + (targetUsername || "user") + ".");
+        const requestData = { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username, timestamp: serverTimestamp(), status: "pending" };
+        await Promise.all([
+          set(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid), requestData),
+          set(ref(db, "friend_request_status/" + currentUser.uid + "/" + targetUid), { status: "pending", targetUid, targetName: targetName || "PrimeTalk user", targetUsername: targetUsername || "user", updatedAt: serverTimestamp() })
+        ]);
+        showToast("Request Sent to @" + (targetUsername || "user") + ".");
       } catch (err) {
         console.error("PrimeTalk friend request failed:", err);
         showToast("Could not send friend request: " + (err?.code || err?.message || "Please try again."), "error");
@@ -4111,6 +4121,13 @@
       });
     }
 
+    window.openAcceptedFriendChat = function(uid, name) {
+      if (!uid || !currentUser?.uid) return;
+      switchNavTab("chats");
+      openActiveChat(uid, name || "Friend", false);
+    };
+    window.openIncomingRequests = function() { switchNavTab("requests"); };
+
     window.acceptRequest = async function(senderUid, senderName, senderUsername) {
       try {
         if (!currentUser?.uid || !currentUserProfile) throw new Error("Please sign in again before accepting requests.");
@@ -4119,10 +4136,11 @@
         const myProfile = { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username };
         await Promise.all([
           set(ref(db, "accepted_chats/" + currentUser.uid + "/" + senderUid), senderProfile),
-          set(ref(db, "accepted_chats/" + senderUid + "/" + currentUser.uid), myProfile)
+          set(ref(db, "accepted_chats/" + senderUid + "/" + currentUser.uid), myProfile),
+          set(ref(db, "friend_request_status/" + senderUid + "/" + currentUser.uid), { status: "accepted", targetUid: currentUser.uid, targetName: myProfile.name, targetUsername: myProfile.username, updatedAt: serverTimestamp() })
         ]);
         await remove(ref(db, "friend_requests/" + currentUser.uid + "/" + senderUid));
-        showToast("Connected with " + senderProfile.name + ".");
+        showToast("Request Accepted. You are now connected with " + senderProfile.name + ".");
         switchNavTab("chats");
       } catch (err) {
         console.error("PrimeTalk accept request failed:", err);
@@ -4133,8 +4151,11 @@
     window.rejectRequest = async function(senderUid) {
       try {
         if (!currentUser?.uid || !senderUid) throw new Error("Invalid friend request.");
-        await remove(ref(db, "friend_requests/" + currentUser.uid + "/" + senderUid));
-        showToast("Request declined.");
+        await Promise.all([
+          set(ref(db, "friend_request_status/" + senderUid + "/" + currentUser.uid), { status: "rejected", targetUid: currentUser.uid, targetName: currentUserProfile?.name || "PrimeTalk user", updatedAt: serverTimestamp() }),
+          remove(ref(db, "friend_requests/" + currentUser.uid + "/" + senderUid))
+        ]);
+        showToast("Request Rejected.");
       } catch (err) {
         console.error("PrimeTalk reject request failed:", err);
         showToast("Could not reject request: " + (err?.code || err?.message || "Please try again."), "error");
