@@ -1989,7 +1989,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getDatabase, forceLongPolling, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
     import { getFirestore, collection, getDocs, doc, setDoc, query as firestoreQuery, orderBy, startAt, endAt, limit as firestoreLimit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -2005,6 +2005,10 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
+    // Some mobile carriers, proxies, and restricted networks block WebSockets.
+    // Force RTDB long-polling before creating refs/listeners so chat and presence
+    // can establish a connection over ordinary HTTPS requests.
+    forceLongPolling();
     const db = getDatabase(app);
     const firestore = getFirestore(app);
     const googleProvider = new GoogleAuthProvider();
