@@ -3076,6 +3076,16 @@
       });
     }
 
+    function primeTalkDbRead(promise, label, timeoutMs = 4000) {
+      let timer;
+      return Promise.race([
+        Promise.resolve(promise),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error((label || "Database read") + " timed out")), timeoutMs);
+        })
+      ]).finally(() => clearTimeout(timer));
+    }
+
     function loadChatsAndGroups() {
       if (!currentUser || isDemoMode) return;
       const sessionUid = currentUser.uid;
@@ -3092,9 +3102,9 @@
           const batch = contacts.slice(i, i + 8);
           const results = await Promise.all(batch.map(async contact => {
             const reads = await Promise.allSettled([
-              get(ref(db, `pins/${sessionUid}/${contact.uid}`)),
-              get(ref(db, `archives/${sessionUid}/${contact.uid}`)),
-              get(ref(db, `user_directory/${contact.uid}`))
+              primeTalkDbRead(get(ref(db, `pins/${sessionUid}/${contact.uid}`)), "Chat pin lookup"),
+              primeTalkDbRead(get(ref(db, `archives/${sessionUid}/${contact.uid}`)), "Chat archive lookup"),
+              primeTalkDbRead(get(ref(db, `user_directory/${contact.uid}`)), "Friend profile lookup")
             ]);
             return {
               contact,
@@ -3112,7 +3122,7 @@
             // and unrelated profile fields.
             if (!friendUserSnap?.exists?.()) {
               try {
-                const legacyProfile = await get(ref(db, `users/${c.uid}`));
+                const legacyProfile = await primeTalkDbRead(get(ref(db, `users/${c.uid}`)), "Legacy friend profile lookup");
                 friendData = legacyProfile.exists() ? legacyProfile.val() : {};
               } catch (error) {
                 console.warn("PrimeTalk legacy chat profile fallback failed:", error);
@@ -3200,6 +3210,10 @@
       const openToken = ++activeChatOpenToken;
       clearActiveChatSubscriptions();
       activeChatRoom = { id, name, isGroup };
+      // Reveal the conversation immediately; profile metadata must never block chat entry.
+      document.getElementById("chat-screen-pane")?.classList.remove("hidden");
+      const messagesBox = document.getElementById("messages-container");
+      if (messagesBox) messagesBox.innerHTML = '<div class="empty-state-box">Opening conversation…</div>';
       const uid = currentUser?.uid || "demo_user";
       const roomId = isGroup ? id : (uid < id ? `${uid}_${id}` : `${id}_${uid}`);
       const mapKey = `${isGroup ? "grp_" : "dm_"}${id}`;
@@ -3224,10 +3238,10 @@
         document.getElementById("active-chat-status").innerHTML = '<span style="color:var(--accent-badge); font-weight:600;">● Online</span>';
       } else {
         try {
-          let targetSnap = await get(ref(db, `user_directory/${id}`));
+          let targetSnap = await primeTalkDbRead(get(ref(db, `user_directory/${id}`)), "Friend profile lookup", 2500);
           // Legacy fallback keeps older accounts visible until their compact
           // profile is created by the next successful login/profile sync.
-          if (!targetSnap.exists()) targetSnap = await get(ref(db, `users/${id}`));
+          if (!targetSnap.exists()) targetSnap = await primeTalkDbRead(get(ref(db, `users/${id}`)), "Legacy friend profile lookup", 2500);
           const targetData = targetSnap.exists() ? targetSnap.val() : {};
           if (openToken !== activeChatOpenToken) return;
           const avHtml = targetData.avatar ? `${safeAvatarHtml(targetData.avatar, name)}` : name.substring(0, 2).toUpperCase();
