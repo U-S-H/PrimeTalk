@@ -2666,7 +2666,12 @@
             currentUserProfile = snap.val();
             // Backfill the signed-in legacy account into the Firestore directory.
             // This runs on login so older accounts become searchable without migration.
-            await syncUserDirectoryProfile(currentUserProfile);
+            // Directory indexing is best-effort and must never block the core chat UI.
+            // A slow Firestore write used to stop loadChatsAndGroups() from running,
+            // leaving an authenticated, RTDB-connected user with an empty app.
+            syncUserDirectoryProfile(currentUserProfile).catch(error => {
+              console.warn("PrimeTalk background directory sync failed:", error);
+            });
             const pin = currentUserProfile.passcode || localStorage.getItem("pt_v6_local_pin");
             if (pin) document.getElementById("passcode-lock-modal")?.classList.remove("hidden");
             updatePinIndicatorUI();
