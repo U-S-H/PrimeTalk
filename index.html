@@ -3218,7 +3218,9 @@
           isPinned: Boolean(item.isPinned),
           avatar: String(item.avatar || ""),
           vipFrame: String(item.vipFrame || ""),
-          badgesHtml: String(item.badgesHtml || ""),
+          isVip: Boolean(item.isVip),
+          vipLevel: Number(item.vipLevel || 0),
+          accountType: String(item.accountType || "personal"),
           isOnline: false,
           lastText: String(item.lastText || ""),
           lastTs: Number(item.lastTs || 0),
@@ -3246,6 +3248,7 @@
           chatStateMap.set(mapKey, {
             ...item,
             isGroup,
+            badgesHtml: item.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' + ` <span class="vip-level-badge">LVL ${Number(item.vipLevel || 1)}</span>` + (item.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "") : "",
             isOnline: false,
             unread: Math.max(0, Number(item.unread || 0))
           });
@@ -3424,6 +3427,9 @@
               isPinned: Boolean(pinSnap?.exists?.()),
               avatar: friendData.avatar || existing.avatar || c.avatar || "",
               vipFrame: friendData.vipFrame || "",
+              isVip: Boolean(friendData.isVip),
+              vipLevel: Number(friendData.vipLevel || 0),
+              accountType: friendData.accountType || "personal",
               badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
               isOnline: existing.isOnline || false,
               hasDraft: Boolean(localStorage.getItem(`pt_draft_${roomId}`))
