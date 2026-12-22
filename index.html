@@ -1558,6 +1558,150 @@
   </div>
 
   <!-- Utility Modals -->
+  <div id="multi-room-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-video"></i> Multi-User Video Rooms</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('multi-room-modal')"></i>
+      </div>
+      <div class="form-group"><label>Room Name / ID</label><input type="text" id="conf-room-id" placeholder="prime-room-101" /></div>
+      <button type="button" class="btn" onclick="joinMultiUserConference()">Join / Create Conference Room</button>
+    </div>
+  </div>
+
+  <div id="incoming-call-modal" class="modal-overlay hidden" style="z-index:999999;">
+    <div class="modal-content" style="text-align:center;">
+      <div class="avatar" style="width:68px; height:68px; font-size:1.5rem; margin:0 auto 14px auto; background:var(--primary);"><i class="fa-solid fa-phone-volume"></i></div>
+      <h3 id="incoming-caller-title" style="margin-bottom:8px; color:var(--primary);">Incoming Call...</h3>
+      <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:18px;">Secure WebRTC Call Request</p>
+      <div style="display:flex; gap:12px;">
+        <button type="button" class="btn btn-danger" style="flex:1;" onclick="rejectIncomingCall()">Decline</button>
+        <button type="button" class="btn" style="flex:1; background:#25d366;" onclick="acceptIncomingCall()">Accept</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="broadcast-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-bullhorn"></i> New Broadcast Message</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('broadcast-modal')"></i>
+      </div>
+      <div class="form-group"><label>Broadcast Message</label><textarea id="broadcast-text-input" rows="3" placeholder="Type message to broadcast to accepted chats..."></textarea></div>
+      <button type="button" class="btn" onclick="sendBroadcastMessage()">Send Broadcast</button>
+    </div>
+  </div>
+
+  <div id="starred-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-star" style="color:var(--vip-gold);"></i> Starred Messages</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('starred-modal')"></i>
+      </div>
+      <div id="starred-list-container" style="max-height:250px; overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <div id="archived-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-box-archive"></i> Archived Chats</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('archived-modal')"></i>
+      </div>
+      <div id="archived-list-container" style="max-height:280px; overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <div id="create-group-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-users-rectangle"></i> Create Secure Group</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('create-group-modal')"></i>
+      </div>
+      <form id="create-group-form">
+        <div class="form-group"><label>Group Name</label><input type="text" id="group-name-input" required placeholder="Engineering & Ops" /></div>
+        <div class="form-group"><label>Group Avatar</label><input type="file" id="group-avatar-file-input" accept="image/*" /></div>
+        <button type="submit" class="btn">Create Secure Group</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="group-info-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-circle-info"></i> Group Settings, Roles &amp; Members</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('group-info-modal')"></i>
+      </div>
+      <h4 id="group-info-title" style="color:var(--primary); margin-bottom:10px;">Group</h4>
+      <div style="background:var(--sidebar-bg); padding:10px; border-radius:12px; margin-bottom:12px; border:1px solid var(--border-color);">
+        <strong style="font-size:0.8rem; color:var(--primary); display:block; margin-bottom:4px;"><i class="fa-solid fa-bullhorn"></i> Group Announcement</strong>
+        <p id="group-announcement-text" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:6px;">No announcements posted yet.</p>
+        <div id="admin-announcement-area" class="hidden">
+          <input type="text" id="new-announcement-input" placeholder="Post group announcement..." style="font-size:0.75rem; padding:6px; margin-bottom:6px;" />
+          <button type="button" class="btn btn-sm" style="width:100%;" onclick="postGroupAnnouncement()">Post Announcement</button>
+        </div>
+      </div>
+      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">Members &amp; Roles:</p>
+      <div id="group-members-list" style="max-height:160px; overflow-y:auto; margin-bottom:12px;"></div>
+      <div id="admin-actions-area" class="hidden">
+        <div class="form-group"><label>Add Member by Username</label><input type="text" id="add-group-user-input" placeholder="enter username..." /></div>
+        <button type="button" class="btn btn-sm" style="width:100%; margin-bottom:8px;" onclick="addMemberToCurrentGroup()">Add Member</button>
+      </div>
+      <div style="display:flex; gap:10px; margin-top:12px;">
+        <button type="button" class="btn btn-sm" style="background:#3b82f6; flex:1;" onclick="leaveCurrentGroup()">Leave Group</button>
+        <button type="button" class="btn btn-sm btn-danger hidden" id="delete-group-btn" style="flex:1;" onclick="deleteCurrentGroup()">Delete Group</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="create-status-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-circle-plus"></i> Post Status Story</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('create-status-modal')"></i>
+      </div>
+      <div class="form-group"><label>Status Text / Caption</label><input type="text" id="status-caption-input" placeholder="Shipping PrimeTalk v6.3 today!" /></div>
+      <div class="form-group"><label>Upload Media (Photo / Video)</label><input type="file" id="status-file-input" accept="image/*,video/*" /></div>
+      <button type="button" class="btn" onclick="publishStatusStory()">Post Status (24h)</button>
+    </div>
+  </div>
+
+  <div id="sessions-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-laptop-code"></i> Active Login Sessions</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('sessions-modal')"></i>
+      </div>
+      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:10px;">Manage active sessions on your account:</p>
+      <div id="sessions-list-box" style="margin-bottom:14px;"></div>
+      <button type="button" class="btn btn-sm btn-danger" style="width:100%;" onclick="revokeAllOtherSessions()">Revoke Other Sessions &amp; Sign Out</button>
+    </div>
+  </div>
+
+  <div id="blocked-users-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-ban"></i> Blocked Contacts</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('blocked-users-modal')"></i>
+      </div>
+      <div id="blocked-list-container" style="max-height:250px; overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <div id="whiteboard-modal" class="modal-overlay hidden">
+    <div class="modal-content" style="max-width:580px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3><i class="fa-solid fa-code"></i> Live Code &amp; Notes Collab</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('whiteboard-modal')"></i>
+      </div>
+      <textarea id="collab-text-editor" rows="8" placeholder="// Write shared code, specs, or meeting notes..." style="font-family:monospace; margin-bottom:12px;"></textarea>
+      <div style="display:flex; gap:10px;">
+        <button type="button" class="btn btn-sm" style="flex:1;" onclick="shareCodeSnippetToChat()">Share to Chat</button>
+        <button type="button" class="btn btn-sm btn-danger" style="flex:1;" onclick="closeModal('whiteboard-modal')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MAIN APPLICATION INTERFACE -->
   <div class="app-container">
     <div class="app-header">
