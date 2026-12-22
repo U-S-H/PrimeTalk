@@ -2071,6 +2071,7 @@
 
     let currentUser = null;
     let currentUserProfile = null;
+    let databaseConnected = false;
     let activeChatRoom = null;
     let isDemoMode = false;
 
@@ -2305,9 +2306,9 @@
       if (isDemoMode) {
         badge.className = "health-pill demo";
         badge.innerHTML = '<i class="fa-solid fa-flask"></i> Demo Mode';
-      } else if (!navigator.onLine) {
+      } else if (!navigator.onLine || !databaseConnected) {
         badge.className = "health-pill reconnecting";
-        badge.innerHTML = '<i class="fa-solid fa-rotate"></i> Reconnecting';
+        badge.innerHTML = '<i class="fa-solid fa-rotate"></i> ' + (navigator.onLine ? 'Connecting' : 'Offline');
       } else {
         badge.className = "health-pill";
         badge.innerHTML = '<i class="fa-solid fa-circle"></i> Live';
@@ -2707,6 +2708,8 @@
         clearSessionListeners();
         currentUser = null;
         currentUserProfile = null;
+        databaseConnected = false;
+        updateSystemHealthBadge();
         document.getElementById("auth-overlay")?.classList.remove("hidden");
         document.getElementById("profile-setup-modal")?.classList.add("hidden");
       }
@@ -2717,9 +2720,13 @@
       if (!currentUser || isDemoMode) return;
       const myStatusRef = ref(db, `status/${currentUser.uid}`);
       listenAppValue(ref(db, ".info/connected"), snap => {
-        if (snap.val() === true) {
-          set(myStatusRef, { state: "online", lastChanged: serverTimestamp() });
-          onDisconnect(myStatusRef).set({ state: "offline", lastChanged: serverTimestamp() });
+        databaseConnected = snap.val() === true;
+        updateSystemHealthBadge();
+        if (databaseConnected) {
+          set(myStatusRef, { state: "online", lastChanged: serverTimestamp() })
+            .catch(error => console.warn("PrimeTalk presence update failed:", error));
+          onDisconnect(myStatusRef).set({ state: "offline", lastChanged: serverTimestamp() })
+            .catch(error => console.warn("PrimeTalk offline presence registration failed:", error));
         }
       });
     }
@@ -3911,22 +3918,45 @@
     };
 
     window.handleFileSelected = function(e, category) {
-      const file = e.target.files[0];
-      if (!file || !activeChatRoom) return;
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!activeChatRoom) { showToast("Open a chat before attaching a file.", "warn"); e.target.value = ""; return; }
+      const isImage = file.type.startsWith("image/");
+      const isVideo = file.type.startsWith("video/");
+      const allowedDocument = category === "doc" && /\.(pdf|docx?|txt|zip)$/i.test(file.name);
+      if (category === "media" && !isImage && !isVideo) {
+        showToast("Choose a supported image or video file.", "error"); e.target.value = ""; return;
+      }
+      if (category === "doc" && !allowedDocument) {
+        showToast("Choose a PDF, DOC, DOCX, TXT, or ZIP file.", "error"); e.target.value = ""; return;
+      }
+      // Realtime Database is not object storage; keep base64 payloads comfortably
+      // below its request limits until Firebase Storage is integrated.
+      if (file.size > 4 * 1024 * 1024) {
+        showToast("File is too large for the current upload system (max 4 MB).", "error"); e.target.value = ""; return;
+      }
       const reader = new FileReader();
       reader.onload = async ev => {
-        let dataUrl = ev.target.result;
-        if (category === "media" && file.type.startsWith("image/")) {
-          dataUrl = await compressImageDataUrl(dataUrl, 640, 0.72);
+        try {
+          let dataUrl = ev.target.result;
+          if (category === "media" && isImage) dataUrl = await compressImageDataUrl(dataUrl, 640, 0.72);
+          if (typeof dataUrl !== "string" || dataUrl.length > 5 * 1024 * 1024) {
+            showToast("This file is too large after processing. Choose a smaller file.", "error"); e.target.value = ""; return;
+          }
+          await sendMsgPayload({
+            text: category === "media" ? (isVideo ? `📹 ${file.name}` : `📷 ${file.name}`) : `📁 Vault File: ${file.name}`,
+            type: category === "media" ? (isVideo ? "video" : "image") : "doc",
+            mediaUrl: dataUrl,
+            fileName: file.name
+          });
+        } catch (error) {
+          console.error("PrimeTalk attachment processing failed:", error);
+          showToast("Could not prepare this attachment. Please try a smaller file.", "error");
+        } finally {
+          e.target.value = "";
         }
-        const isVid = file.type.startsWith("video/");
-        sendMsgPayload({
-          text: category === "media" ? (isVid ? `📹 ${file.name}` : `📷 ${file.name}`) : `📁 Vault File: ${file.name}`,
-          type: category === "media" ? (isVid ? "video" : "image") : "doc",
-          mediaUrl: dataUrl,
-          fileName: file.name
-        });
       };
+      reader.onerror = () => { showToast("Could not read this file.", "error"); e.target.value = ""; };
       reader.readAsDataURL(file);
     };
 
@@ -4575,13 +4605,23 @@
       let mediaType = "text";
       if (fileInput.files.length > 0) {
         const f = fileInput.files[0];
+        if (!f.type.startsWith("image/") && !f.type.startsWith("video/")) {
+          showToast("Choose an image or video for your status.", "error"); fileInput.value = ""; return;
+        }
+        if (f.size > 4 * 1024 * 1024) {
+          showToast("Status media is limited to 4 MB until cloud file storage is added.", "error"); fileInput.value = ""; return;
+        }
         mediaType = f.type.startsWith("video/") ? "video" : "image";
-        mediaUrl = await new Promise(res => {
-          const r = new FileReader();
-          r.onload = ev => res(ev.target.result);
-          r.readAsDataURL(f);
+        mediaUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = event => resolve(event.target.result);
+          reader.onerror = () => reject(new Error("Could not read status media."));
+          reader.readAsDataURL(f);
         });
         if (mediaType === "image") mediaUrl = await compressImageDataUrl(mediaUrl, 540, 0.72);
+        if (typeof mediaUrl !== "string" || mediaUrl.length > 5 * 1024 * 1024) {
+          showToast("Status media is too large after processing. Choose a smaller file.", "error"); fileInput.value = ""; return;
+        }
       }
       if (!caption && !mediaUrl) { showToast("Add text or media for status.", "warn"); return; }
       const story = {
