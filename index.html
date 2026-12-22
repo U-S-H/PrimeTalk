@@ -3296,24 +3296,36 @@
       }));
 
       let firstMessageSnapshotReceived = false;
-      const messageLoadTimer = setTimeout(() => {
-        if (!firstMessageSnapshotReceived && openToken === activeChatOpenToken) {
+      const messageRef = ref(db, msgEndpoint);
+      const messageLoadTimer = setTimeout(async () => {
+        if (firstMessageSnapshotReceived || openToken !== activeChatOpenToken) return;
+        // A one-time read provides a fallback if the realtime listener's initial
+        // event is delayed by the browser/network, while preserving live updates.
+        try {
+          const fallbackSnap = await primeTalkDbRead(get(messageRef), "Message history fallback", 10000);
+          if (openToken !== activeChatOpenToken || firstMessageSnapshotReceived) return;
+          firstMessageSnapshotReceived = true;
+          renderMessagesCollection(roomId, msgEndpoint, fallbackSnap.val() || {}, isGroup, name, userScrolledUp);
+        } catch (fallbackError) {
+          if (openToken !== activeChatOpenToken || firstMessageSnapshotReceived) return;
+          console.error("PrimeTalk message history fallback failed:", msgEndpoint, fallbackError);
           const box = document.getElementById("messages-container");
-          if (box) box.innerHTML = '<div class="empty-state-box">Messages are taking too long to load. Firebase connection: '+ (databaseConnected ? "connected" : "not connected") + '. Your sign-in: '+ (currentUser?.uid ? "authenticated" : "missing") + '.</div>';
+          const detail = fallbackError?.code || fallbackError?.message || "Unknown database read error";
+          if (box) box.innerHTML = '<div class="empty-state-box">Could not load messages from '+ escapeHTML(msgEndpoint) + ': '+ escapeHTML(detail) +'. Firebase connection: '+ (databaseConnected ? "connected" : "not connected") + '. Your sign-in: '+ (currentUser?.uid ? "authenticated" : "missing") + '.</div>';
         }
       }, 9000);
-      activeChatUnsubscribers.push(onValue(ref(db, msgEndpoint), snapshot => {
+      activeChatUnsubscribers.push(onValue(messageRef, snapshot => {
         firstMessageSnapshotReceived = true;
         clearTimeout(messageLoadTimer);
         if (openToken !== activeChatOpenToken) return;
         renderMessagesCollection(roomId, msgEndpoint, snapshot.val() || {}, isGroup, name, userScrolledUp);
       }, error => {
         clearTimeout(messageLoadTimer);
-        console.error("PrimeTalk message listener failed:", error);
+        console.error("PrimeTalk message listener failed:", msgEndpoint, error);
         if (openToken !== activeChatOpenToken) return;
         const box = document.getElementById("messages-container");
         if (box) box.innerHTML = '<div class="empty-state-box">Could not load messages: '+ escapeHTML(error?.message || error?.code || "Database permission or connection error") +'</div>';
-        showToast("Chat messages could not connect to Firebase. Check Realtime Database rules and connection.", "error");
+        showToast("Chat messages could not connect to Firebase.", "error");
       }));
     };
 
