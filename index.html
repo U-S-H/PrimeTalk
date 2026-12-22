@@ -2035,7 +2035,6 @@
       // into the directory. The full image remains only on the user profile.
       const directoryProfile = {
         uid: profile.uid,
-        avatar: deleteField(),
         name: profile.name || "",
         username: profile.username || profile.userName || "",
         accountType: profile.accountType || "personal",
@@ -2045,7 +2044,7 @@
         updatedAt: Date.now()
       };
       const writes = await Promise.allSettled([
-        setDoc(doc(firestore, "userProfiles", profile.uid), directoryProfile, { merge: true }),
+        setDoc(doc(firestore, "userProfiles", profile.uid), { ...directoryProfile, avatar: deleteField() }, { merge: true }),
         set(ref(db, "user_directory/" + profile.uid), directoryProfile)
       ]);
       writes.forEach((result, index) => {
