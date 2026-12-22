@@ -4569,10 +4569,17 @@
       document.getElementById("in-chat-search-bar")?.classList.toggle("hidden");
     };
 
+    // Debounce keyword highlighting so typing does not rebuild the message DOM
+    // on every keystroke. The latest chat context is read when the timer fires.
+    let inChatSearchTimer = null;
     window.filterInChatMessages = function() {
-      if (!window.__ptLastRoomMessages) return;
-      const ctx = window.__ptLastRoomMessages;
-      renderMessagesCollection(ctx.roomId, ctx.msgEndpoint, ctx.data, ctx.isGroup, ctx.chatName, true);
+      if (inChatSearchTimer) clearTimeout(inChatSearchTimer);
+      inChatSearchTimer = setTimeout(() => {
+        inChatSearchTimer = null;
+        const ctx = window.__ptLastRoomMessages;
+        if (!ctx) return;
+        renderMessagesCollection(ctx.roomId, ctx.msgEndpoint, ctx.data, ctx.isGroup, ctx.chatName, true);
+      }, 140);
     };
 
     window.toggleEmojiPicker = () => document.getElementById("emoji-picker-box")?.classList.toggle("hidden");
