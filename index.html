@@ -3313,8 +3313,25 @@
         }
       }));
 
+      let firstMessageSnapshotReceived = false;
+      const messageLoadTimer = setTimeout(() => {
+        if (!firstMessageSnapshotReceived && openToken === activeChatOpenToken) {
+          const box = document.getElementById("messages-container");
+          if (box) box.innerHTML = '<div class="empty-state-box">Messages are taking too long to load. Check Firebase Realtime Database connection and access rules, then reopen this chat.</div>';
+        }
+      }, 9000);
       activeChatUnsubscribers.push(onValue(ref(db, msgEndpoint), snapshot => {
+        firstMessageSnapshotReceived = true;
+        clearTimeout(messageLoadTimer);
+        if (openToken !== activeChatOpenToken) return;
         renderMessagesCollection(roomId, msgEndpoint, snapshot.val() || {}, isGroup, name, userScrolledUp);
+      }, error => {
+        clearTimeout(messageLoadTimer);
+        console.error("PrimeTalk message listener failed:", error);
+        if (openToken !== activeChatOpenToken) return;
+        const box = document.getElementById("messages-container");
+        if (box) box.innerHTML = '<div class="empty-state-box">Could not load messages: '+ escapeHTML(error?.message || error?.code || "Database permission or connection error") +'</div>';
+        showToast("Chat messages could not connect to Firebase. Check Realtime Database rules and connection.", "error");
       }));
     };
 
