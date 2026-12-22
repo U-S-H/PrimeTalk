@@ -3956,6 +3956,10 @@
 
     let slimDirectoryCache = null;
     let slimDirectoryPromise = null;
+    const searchWithTimeout = (promise, ms, label) => Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(label + " timed out")), ms))
+    ]);
 
     async function loadMatchingUserDirectory(term) {
       // The RTDB directory contains compact records only (no base64 avatars).
@@ -3974,7 +3978,7 @@
             .finally(() => { slimDirectoryPromise = null; });
         }
         try {
-          await slimDirectoryPromise;
+          await searchWithTimeout(slimDirectoryPromise, 3500, "Realtime user directory");
         } catch (rtdbError) {
           console.warn("PrimeTalk RTDB directory search unavailable; trying Firestore:", rtdbError);
         }
@@ -3999,7 +4003,7 @@
         firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\\uf8ff"), firestoreLimit(40)),
         firestoreQuery(usersRef, orderBy("name"), startAt(legacyNameTerm), endAt(legacyNameTerm + "\\uf8ff"), firestoreLimit(40))
       ];
-      const snapshots = await Promise.allSettled(queries.map(q => getDocs(q)));
+      const snapshots = await Promise.allSettled(queries.map(q => searchWithTimeout(getDocs(q), 5000, "Firestore user search")));
       const byUid = new Map();
       snapshots.forEach(result => {
         if (result.status !== "fulfilled") {
