@@ -2031,14 +2031,27 @@
     // the source for live chat, presence, requests, groups, and calls.
     async function syncUserDirectoryProfile(profile) {
       if (!profile?.uid || isDemoMode) return;
-      // Keep searchable directory records tiny: never copy base64 avatar data
-      // into the directory. The full image remains only on the user profile.
+      // Store only a small thumbnail in the public search directory, never the
+      // original full-size profile image. This keeps search results lightweight.
+      let directoryAvatar = "";
+      const sourceAvatar = String(profile.avatar || "");
+      if (/^https?:\/\//i.test(sourceAvatar)) {
+        directoryAvatar = sourceAvatar;
+      } else if (sourceAvatar.startsWith("data:image/")) {
+        try {
+          const thumbnail = await compressImageDataUrl(sourceAvatar, 96, 0.55);
+          if (thumbnail.startsWith("data:image/") && thumbnail.length <= 24000) directoryAvatar = thumbnail;
+        } catch (error) {
+          console.warn("PrimeTalk search avatar thumbnail could not be prepared:", error);
+        }
+      }
       const directoryProfile = {
         uid: profile.uid,
         name: profile.name || "",
         username: profile.username || profile.userName || "",
         searchName: String(profile.name || "").trim().toLowerCase(),
         searchUsername: String(profile.username || profile.userName || "").trim().toLowerCase().replace(/^@/, ""),
+        avatar: directoryAvatar,
         accountType: profile.accountType || "personal",
         isVip: Boolean(profile.isVip),
         vipLevel: Number(profile.vipLevel || 0),
@@ -4026,7 +4039,8 @@
                 accountType: user.accountType || "personal",
                 isVip: Boolean(user.isVip),
                 vipLevel: Number(user.vipLevel || 0),
-                vipFrame: user.vipFrame || ""
+                vipFrame: user.vipFrame || "",
+                avatar: user.avatar || ""
               }));
             return legacyUsersCache;
           });
@@ -4151,7 +4165,7 @@
         if (friendSnap.exists()) { showToast("You are already connected with this user."); return; }
         if (outgoingSnap.exists()) { showToast("Friend request already sent."); return; }
         if (incomingSnap.exists()) { showToast("This user has already requested you. Open Requests to accept."); return; }
-        const requestData = { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username, timestamp: serverTimestamp(), status: "pending" };
+        const requestData = { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username, avatar: currentUserProfile.avatar || "", timestamp: serverTimestamp(), status: "pending" };
         await Promise.all([
           set(ref(db, "friend_requests/" + targetUid + "/" + currentUser.uid), requestData),
           set(ref(db, "friend_request_status/" + currentUser.uid + "/" + targetUid), { status: "pending", targetUid, targetName: targetName || "PrimeTalk user", targetUsername: targetUsername || "user", updatedAt: serverTimestamp() })
@@ -4176,7 +4190,7 @@
           Object.values(data).forEach(req => {
             container.innerHTML += `
               <div class="chat-item" style="justify-content:space-between;">
-                <div><strong>${escapeHTML(req.name)}</strong><div style="font-size:0.75rem; color:var(--text-muted);">@${escapeHTML(req.username)}</div></div>
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;"><div class="avatar" style="width:42px;height:42px;flex:0 0 42px;overflow:hidden;">${req.avatar ? '<img loading="lazy" decoding="async" src="' + escapeHTML(req.avatar) + '" alt="" />' : escapeHTML(String(req.name || "P").slice(0,2).toUpperCase())}</div><div><strong>${escapeHTML(req.name)}</strong><div style="font-size:0.75rem; color:var(--text-muted);">@${escapeHTML(req.username)}</div></div></div>
                 <div style="display:flex; gap:6px;">
                   <button type="button" class="btn btn-sm" onclick="acceptRequest('${req.uid}', '${escapeHTML(req.name)}', '${escapeHTML(req.username)}')">Accept</button>
                   <button type="button" class="btn btn-sm btn-danger" onclick="rejectRequest('${req.uid}')">Reject</button>
