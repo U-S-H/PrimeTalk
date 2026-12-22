@@ -2067,6 +2067,7 @@
       });
       window.__ptDirectoryCache = null;
       window.__ptDirectoryPromise = null;
+      if (typeof userSearchCache !== "undefined") userSearchCache.clear();
     }
 
     let currentUser = null;
@@ -4120,6 +4121,13 @@
     let legacyUsersPromise = null;
 
     async function loadMatchingUserDirectory(term) {
+      const cached = userSearchCache.get(term);
+      if (cached && Date.now() - cached.at < 20000) return cached.users;
+      const cacheAndReturn = users => {
+        userSearchCache.set(term, { at: Date.now(), users });
+        if (userSearchCache.size > 60) userSearchCache.delete(userSearchCache.keys().next().value);
+        return users;
+      };
       const normalized = value => String(value || "").trim().toLowerCase().replace(/^@/, "");
       const matchesDirectory = users => users.filter(user => {
         const name = normalized(user.name || user.displayName);
@@ -4156,7 +4164,7 @@
       });
 
       let matches = matchesDirectory(Array.from(byUid.values()));
-      if (matches.length) return matches.slice(0, 40);
+      if (matches.length) return cacheAndReturn(matches.slice(0, 40));
 
       // Compatibility fallback runs only when Firestore has no match or is
       // unavailable. It preserves older accounts without burdening normal searches.
@@ -4171,7 +4179,7 @@
       }
       addUsers(compactUsers);
       matches = matchesDirectory(Array.from(byUid.values()));
-      if (matches.length) return matches.slice(0, 40);
+      if (matches.length) return cacheAndReturn(matches.slice(0, 40));
 
       // Final legacy fallback is intentionally rare and cached for this page
       // session. It is not downloaded in parallel with every normal search.
@@ -4211,12 +4219,12 @@
             console.warn("PrimeTalk discovered-user directory backfill failed:", error)
           );
         });
-        return matches.slice(0, 40);
+        return cacheAndReturn(matches.slice(0, 40));
       }
       if (!firestoreSucceeded && compactError && !legacyUsersCache) {
         throw new Error("All user directories are unavailable. Check Firebase access and connection.");
       }
-      return [];
+      return cacheAndReturn([]);
     }
 
     window.searchUsersDatabase = async function(keyword) {
