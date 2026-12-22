@@ -1778,26 +1778,8 @@
         <h4 style="font-size:0.85rem; color:var(--primary); margin-bottom:8px;"><i class="fa-solid fa-shield"></i> Firebase Realtime DB Security Rules</h4>
         <textarea id="firebase-rules-snippet" rows="6" readonly style="width:100%; font-family:monospace; font-size:0.7rem; padding:8px; border-radius:10px; background:var(--sidebar-bg); color:var(--text-main); border:1px solid var(--border-color);">{
   "rules": {
-    ".read": false,
-    ".write": false,
-    "users": {
-      "$uid": {
-        ".read": "auth != null",
-        ".write": "auth != null && auth.uid === $uid"
-      }
-    },
-    "direct_messages": {
-      "$roomId": {
-        ".read": "auth != null && ($roomId.contains(auth.uid))",
-        ".write": "auth != null && ($roomId.contains(auth.uid))"
-      }
-    },
-    "group_messages": {
-      "$groupId": {
-        ".read": "auth != null && root.child('group_members/' + $groupId + '/' + auth.uid).exists()",
-        ".write": "auth != null && root.child('group_members/' + $groupId + '/' + auth.uid).exists()"
-      }
-    }
+    ".read": "auth != null",
+    ".write": "auth != null"
   }
 }</textarea>
         <button type="button" class="btn btn-sm" style="width:100%; margin-top:8px;" onclick="copyFirebaseSecurityRules()">
@@ -3317,7 +3299,7 @@
       const messageLoadTimer = setTimeout(() => {
         if (!firstMessageSnapshotReceived && openToken === activeChatOpenToken) {
           const box = document.getElementById("messages-container");
-          if (box) box.innerHTML = '<div class="empty-state-box">Messages are taking too long to load. Check Firebase Realtime Database connection and access rules, then reopen this chat.</div>';
+          if (box) box.innerHTML = '<div class="empty-state-box">Messages are taking too long to load. Firebase connection: '+ (databaseConnected ? "connected" : "not connected") + '. Your sign-in: '+ (currentUser?.uid ? "authenticated" : "missing") + '.</div>';
         }
       }, 9000);
       activeChatUnsubscribers.push(onValue(ref(db, msgEndpoint), snapshot => {
