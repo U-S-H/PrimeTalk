@@ -548,6 +548,19 @@
       gap: 3px;
     }
 
+    .message { transition: box-shadow 0.18s ease, transform 0.18s ease; contain: layout style; }
+    .message:hover { box-shadow: 0 5px 18px rgba(0, 0, 0, 0.24); }
+    .message-reply-quote { display:flex; flex-direction:column; gap:2px; padding:7px 10px; margin-bottom:7px; border-left:3px solid var(--primary); border-radius:8px; background:rgba(0,0,0,0.18); font-size:0.74rem; line-height:1.35; }
+    .message-reply-quote strong { color:var(--primary); }
+    .message-reply-quote span { color:var(--text-muted); overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+    .message-actions-bar { display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:7px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08); font-size:0.68rem; color:var(--text-muted); }
+    .message-actions-bar span { cursor:pointer; padding:3px 6px; border-radius:6px; transition:background 0.15s ease, color 0.15s ease; }
+    .message-actions-bar span:hover { background:rgba(255,255,255,0.1); color:var(--primary); }
+    .quick-react-row { display:flex; align-items:center; gap:8px; margin-top:5px; opacity:0; max-height:0; overflow:hidden; transition:opacity 0.16s ease, max-height 0.16s ease; }
+    .message:hover .quick-react-row, .message:focus-within .quick-react-row { opacity:1; max-height:28px; }
+    .quick-react-row span { cursor:pointer; display:inline-flex; align-items:center; justify-content:center; min-width:25px; min-height:25px; border-radius:50%; transition:transform 0.15s ease, background 0.15s ease; }
+    .quick-react-row span:hover { transform:translateY(-2px) scale(1.16); background:rgba(255,255,255,0.1); }
+    @media (hover:none), (max-width:700px) { .quick-react-row { opacity:1; max-height:28px; } .message { max-width:88%; } .message-actions-bar { gap:4px; } }
     .msg-reactions-bar { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 5px; }
     .reaction-chip {
       background: rgba(0, 168, 132, 0.18);
@@ -4012,6 +4025,7 @@
       const msgBox = document.getElementById("messages-container");
       if (!msgBox) return;
       msgBox.innerHTML = "";
+      const renderFragment = document.createDocumentFragment();
       const keys = Object.keys(data).sort((a, b) => {
         const ta = Number(data[a]?.timestamp || 0);
         const tb = Number(data[b]?.timestamp || 0);
@@ -4023,7 +4037,7 @@
         earlierBtn.className = "load-earlier-btn";
         earlierBtn.innerHTML = '<i class="fa-solid fa-angles-up"></i> Load earlier messages';
         earlierBtn.onclick = () => window.loadEarlierMessages();
-        msgBox.appendChild(earlierBtn);
+        renderFragment.appendChild(earlierBtn);
       }
       if (!keys.length) {
         msgBox.innerHTML = '<div class="empty-state-box">No messages yet. Say hello or type /help!</div>';
@@ -4056,7 +4070,7 @@
         }
 
         const replyQuoteHtml = m.replyTo
-          ? `<div style="background:rgba(0,0,0,0.2); border-left:3px solid var(--primary); padding:4px 8px; font-size:0.74rem; margin-bottom:4px; border-radius:4px;"><strong>${escapeHTML(m.replyTo.senderName || "")}</strong>: ${escapeHTML(m.replyTo.text || "")}</div>`
+          ? `<div class="message-reply-quote"><strong>${escapeHTML(m.replyTo.senderName || "")}</strong><span>${escapeHTML(m.replyTo.text || "")}</span></div>`
           : "";
 
         let formattedText = escapeHTML(m.text || "").replace(/@([a-zA-Z0-9_]+)/g, '<span style="color:#3b82f6; font-weight:700; background:rgba(59,130,246,0.15); padding:1px 4px; border-radius:4px;">@$1</span>');
@@ -4124,7 +4138,7 @@
           : "";
 
         const quickReactHtml = `
-          <div class="quick-react-row">
+          <div class="quick-react-row" aria-label="Quick reactions">
             <span onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '👍')">👍</span>
             <span onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '❤️')">❤️</span>
             <span onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '🔥')">🔥</span>
@@ -4137,7 +4151,7 @@
         const payloadEnc = encodeURIComponent(JSON.stringify({ text: m.text || "", type: m.type || "text", mediaUrl: m.mediaUrl || "", fileName: m.fileName || "" }));
 
         let actionsHtml = `
-          <div style="font-size:0.65rem; color:var(--text-muted); margin-top:4px; display:flex; gap:8px; flex-wrap:wrap;">
+          <div class="message-actions-bar" aria-label="Message actions">
             <span style="cursor:pointer; color:var(--primary);" onclick="prepareReplyMessage(${jsStringArg(m.senderName || "")}, ${jsStringArg(m.text || "")})">Reply</span>
             <span style="cursor:pointer; color:#60a5fa;" onclick="openThreadDrawer('${roomId}', '${key}', '${msgEndpoint}', ${jsStringArg(m.senderName || "")}, ${jsStringArg(m.text || "")})">Thread${threadCount ? ` (${threadCount})` : ""}</span>
             <span style="cursor:pointer;" onclick="openForwardModal('${payloadEnc}')">Forward</span>
@@ -4175,9 +4189,10 @@
           }
         }, { passive: true });
 
-        msgBox.appendChild(el);
+        renderFragment.appendChild(el);
       });
 
+      msgBox.appendChild(renderFragment);
       if (!userScrolledUp) {
         msgBox.scrollTop = msgBox.scrollHeight;
         document.getElementById("jump-to-latest-btn")?.classList.add("hidden");
