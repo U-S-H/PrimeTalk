@@ -3323,7 +3323,7 @@
     function loadChatsAndGroups() {
       if (!currentUser || isDemoMode) return;
       const sessionUid = currentUser.uid;
-      const applyAcceptedChatsSnapshot = async snap => {
+      listenAppValue(ref(db, `accepted_chats/${sessionUid}`), async snap => {
         // Keep the currently rendered contacts visible while the next snapshot is
         // hydrated. A generation token prevents slow older reads overwriting newer data.
         const loadToken = ++directChatsLoadToken;
@@ -3406,19 +3406,7 @@
           if (key.startsWith("dm_") && !loadedDirectKeys.has(key)) chatStateMap.delete(key);
         }
         renderUnifiedChatsList();
-      };
-      listenAppValue(ref(db, "accepted_chats/" + sessionUid), applyAcceptedChatsSnapshot);
-      // Refresh immediately after acceptance rather than waiting for listener delivery.
-      window.refreshAcceptedChats = async function() {
-        if (!currentUser || currentUser.uid !== sessionUid) return;
-        try {
-          const acceptedSnap = await primeTalkDbRead(get(ref(db, "accepted_chats/" + sessionUid)), "Accepted chats refresh", 6000);
-          await applyAcceptedChatsSnapshot(acceptedSnap);
-        } catch (error) {
-          console.warn("PrimeTalk accepted chats refresh failed:", error);
-          showToast("Friend accepted, but chat list could not refresh. Check connection.", "error");
-        }
-      };
+      });
 
       listenAppValue(ref(db, "groups"), async snap => {
         for (const k of Array.from(chatStateMap.keys())) {
@@ -4872,7 +4860,6 @@
         await set(ref(db, `direct_chat_members/${directRoomId}/${currentUser.uid}`), senderUid);
         showToast("Request Accepted. You are now connected with " + senderProfile.name + ".");
         switchNavTab("chats");
-        await window.refreshAcceptedChats?.();
       } catch (err) {
         console.error("PrimeTalk accept request failed:", err);
         showToast("Could not accept request: " + (err?.code || err?.message || "Please try again."), "error");
