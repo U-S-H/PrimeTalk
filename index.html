@@ -2008,7 +2008,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-    import { getFirestore, collection, getDocs, doc, setDoc, deleteField } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { getFirestore, collection, getDocs, doc, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBdthYAmw8h_buzaeijMzzoUkZI-fKnvBY",
@@ -2044,7 +2044,7 @@
         updatedAt: Date.now()
       };
       const writes = await Promise.allSettled([
-        setDoc(doc(firestore, "userProfiles", profile.uid), { ...directoryProfile, avatar: deleteField() }, { merge: true }),
+        setDoc(doc(firestore, "userDirectory", profile.uid), directoryProfile, { merge: true }),
         set(ref(db, "user_directory/" + profile.uid), directoryProfile)
       ]);
       writes.forEach((result, index) => {
@@ -3971,7 +3971,7 @@
       if (window.__ptDirectoryPromise) return window.__ptDirectoryPromise;
       window.__ptDirectoryPromise = (async () => {
         const reads = await Promise.allSettled([
-          withDatabaseTimeout(getDocs(collection(firestore, "userProfiles")), "Firestore user search"),
+          withDatabaseTimeout(getDocs(collection(firestore, "userDirectory")), "Firestore user search"),
           withDatabaseTimeout(get(ref(db, "user_directory")), "Realtime Database user search")
         ]);
         const byUid = new Map();
