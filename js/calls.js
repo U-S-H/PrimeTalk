@@ -18,7 +18,7 @@ function ensureCallUi() {
   overlay.className = "call-overlay hidden";
   overlay.innerHTML = `
     <div class="call-card">
-      <div class="call-glow">✦</div>
+      <div class="call-glow">✦</div><div class="call-avatar" id="call-avatar">P</div>
       <p class="call-kicker" id="call-state">PRIMETALK CALL</p>
       <h2 id="call-person">Connecting…</h2>
       <p id="call-detail" class="call-detail">Secure peer-to-peer connection</p>
@@ -30,10 +30,12 @@ function ensureCallUi() {
   byId("answer-call").addEventListener("click", answerIncoming);
 }
 
-function showOverlay(name, state, incoming = false) {
+function showOverlay(name, state, incoming = false, photoURL = "") {
   ensureCallUi();
   byId("call-overlay").classList.remove("hidden");
   byId("call-person").textContent = name || "PrimeTalk member";
+  const avatar=byId("call-avatar");avatar.textContent=photoURL?"":(name||"P").trim().slice(0,1).toUpperCase();avatar.style.backgroundImage=photoURL?"url("+JSON.stringify(photoURL)+")":"";avatar.classList.toggle("has-photo",!!photoURL);
+  if(incoming&&navigator.vibrate)navigator.vibrate([350,180,350,180,600]);
   byId("call-state").textContent = state;
   byId("call-detail").textContent = incoming ? "Incoming call — answer when you're ready." : "Peer-to-peer connection · Internet access required";
   byId("answer-call").classList.toggle("hidden", !incoming);
@@ -158,8 +160,9 @@ export function initCallFeatures(db, user) {
     showOverlay(data.callerName || "PrimeTalk member", "INCOMING " + callKind.toUpperCase() + " CALL", true);
     stopCall = onSnapshot(callDoc.ref, s => { if (!s.exists() || s.data().status === "ended") finishCall(false); });
     stopLocalCandidates = onSnapshot(collection(callDoc.ref, "callerCandidates"), s => s.docChanges().forEach(change => {
-      if (change.type === "added" && pc?.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(change.doc.data())).catch(()=>{});
+      if (change.type === "added") addRemoteCandidate(change.doc.data());
     }));
+    import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js").then(async m=>{const p=await m.getDoc(doc(dbRef,"publicProfiles",data.callerUid));if(p.exists()&&currentCallRef?.id===callDoc.id){const profile=p.data();showOverlay(profile.displayName||data.callerName,"INCOMING "+callKind.toUpperCase()+" CALL",true,profile.photoURL||"");}}).catch(()=>{});
   }, err => console.warn("Incoming call listener:", err));
 }
 export function setActiveCallChat(chat) { activeChat = chat; }
