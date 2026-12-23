@@ -2325,7 +2325,6 @@
           // back to the sign-in screen or masquerade as a database profile error.
           for (const [label, task] of [
             ["chat loading", () => loadChatsAndGroups()],
-            ["incoming requests", () => loadIncomingRequests()],
             ["incoming calls", () => listenForWebRTCCalls()]
           ]) {
             try {
@@ -2338,7 +2337,6 @@
         } else {
           document.getElementById("auth-overlay")?.classList.add("hidden");
           document.getElementById("profile-setup-modal")?.classList.remove("hidden");
-        }
         }
       } else {
         hidePrimeTalkSplash();
