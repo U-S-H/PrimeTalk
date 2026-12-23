@@ -1823,15 +1823,9 @@
         </div>
       </div>
 
-      <div id="pinned-msg-banner" class="pinned-banner hidden">
-        <div><i class="fa-solid fa-thumbtack"></i> <span id="pinned-banner-text">Pinned message</span></div>
-        <i class="fa-solid fa-xmark" style="cursor:pointer;" onclick="unpinCurrentMessage()"></i>
-      </div>
+      
 
-      <div id="in-chat-search-bar" class="search-in-chat-bar hidden">
-        
-        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.1rem;" onclick="toggleInChatSearch()"></i>
-      </div>
+      
 
       <div class="messages-box" id="messages-container">
         <div class="empty-state-box">
@@ -3676,455 +3670,56 @@
 
     function renderMessagesCollection(roomId, msgEndpoint, data, isGroup, chatName, userScrolledUp) {
       window.__ptLastRoomMessages = { roomId, msgEndpoint, data, isGroup, chatName };
-      const msgBox = document.getElementById("messages-container");
-      if (!msgBox) return;
-      msgBox.innerHTML = "";
-      const renderFragment = document.createDocumentFragment();
-      const keys = Object.keys(data).sort((a, b) => {
+      const box = document.getElementById("messages-container");
+      if (!box) return;
+      const keys = Object.keys(data || {}).sort((a, b) => {
         const ta = Number(data[a]?.timestamp || 0);
         const tb = Number(data[b]?.timestamp || 0);
         return ta !== tb ? ta - tb : String(a).localeCompare(String(b));
       });
-      if (keys.length >= activeMessageLimit) {
-        const earlierBtn = document.createElement("button");
-        earlierBtn.type = "button";
-        earlierBtn.className = "load-earlier-btn";
-        earlierBtn.innerHTML = '<i class="fa-solid fa-angles-up"></i> Load earlier messages';
-        earlierBtn.onclick = () => window.loadEarlierMessages();
-        renderFragment.appendChild(earlierBtn);
-      }
+      box.innerHTML = "";
       if (!keys.length) {
-        msgBox.innerHTML = '<div class="empty-state-box">No messages yet. Say hello or type /help!</div>';
+        box.innerHTML = '<div class="empty-state-box">No messages yet. Say hello!</div>';
         return;
       }
-
-      const searchTerm = (document.getElementById("chat-keyword-search")?.value || "").trim().toLowerCase();
+      const fragment = document.createDocumentFragment();
+      if (keys.length >= activeMessageLimit) {
+        const earlier = document.createElement("button");
+        earlier.type = "button";
+        earlier.className = "load-earlier-btn";
+        earlier.textContent = "Load earlier messages";
+        earlier.addEventListener("click", window.loadEarlierMessages);
+        fragment.appendChild(earlier);
+      }
       const myUid = currentUser?.uid || "demo_user";
-
       keys.forEach(key => {
-        const m = data[key];
-        const isMe = m.senderUid === myUid;
-        const timeStr = m.timestamp ? new Date(m.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-        const editedTag = m.editedAt ? '<span class="edited-tag">(edited)</span>' : "";
-
-        if (m.disappearingTimer && m.disappearingTimer > 0 && m.timestamp) {
-          if ((Date.now() - m.timestamp) / 1000 >= m.disappearingTimer) {
-            if (!isDemoMode) remove(ref(db, `${msgEndpoint}/${key}`));
-            return;
-          }
+        const message = data[key] || {};
+        if (message.type && message.type !== "text") return;
+        const mine = message.senderUid === myUid;
+        const item = document.createElement("div");
+        item.className = `message ${mine ? "outgoing" : "incoming"}`;
+        const body = document.createElement("div");
+        body.className = "message-text";
+        body.textContent = message.deletedAt ? "Message deleted" : String(message.text || "");
+        item.appendChild(body);
+        const meta = document.createElement("span");
+        meta.className = "msg-time";
+        const time = message.timestamp ? new Date(message.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+        meta.textContent = mine ? `${time} ${message._failed ? "Not sent" : message._pending ? "Sending…" : "Sent"}` : time;
+        item.appendChild(meta);
+        if (mine && message._failed) {
+          const retry = document.createElement("button");
+          retry.type = "button";
+          retry.className = "btn btn-sm";
+          retry.textContent = "Retry";
+          retry.addEventListener("click", () => window.retryPendingMessage(roomId, key));
+          item.appendChild(retry);
         }
-
-        const isHiddenOrClosed = document.hidden || document.getElementById("chat-screen-pane")?.classList.contains("hidden");
-        const notifKey = `pt_notif_${key}`;
-        let isChatMuted = false;
-        try { isChatMuted = Number(localStorage.getItem(`pt_mute_${roomId}`) || 0) > Date.now(); } catch (e) {}
-        if (!isMe && !isChatMuted && m.timestamp && (Date.now() - m.timestamp) < 12000 && isHiddenOrClosed && !sessionStorage.getItem(notifKey)) {
-          sessionStorage.setItem(notifKey, "1");
-          triggerIncomingBrowserNotification(m.senderName || chatName, m.text || "New message");
-        }
-
-        const replyQuoteHtml = m.replyTo
-          ? `<div class="message-reply-quote"><strong>${escapeHTML(m.replyTo.senderName || "")}</strong><span>${escapeHTML(m.replyTo.text || "")}</span></div>`
-          : "";
-
-        let formattedText = escapeHTML(m.text || "").replace(/@([a-zA-Z0-9_]+)/g, '<span style="color:#3b82f6; font-weight:700; background:rgba(59,130,246,0.15); padding:1px 4px; border-radius:4px;">@$1</span>');
-        if (searchTerm) {
-          const escTerm = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-          formattedText = formattedText.replace(new RegExp(`(${escTerm})`, "gi"), '<mark class="search-highlight">$1</mark>');
-        }
-
-        const urlMatch = (m.text || "").match(/https?:\/\/[^\s<]+/i);
-        let linkPreviewHtml = "";
-        if (urlMatch && m.type !== "poll") {
-          try {
-            const u = new URL(urlMatch[0]);
-            linkPreviewHtml = `
-              <a href="${escapeHTML(u.href)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit;">
-                <div class="link-preview-card">
-                  <span class="link-preview-domain"><i class="fa-solid fa-link"></i> ${escapeHTML(u.hostname)}</span>
-                  <span class="link-preview-url">${escapeHTML(u.href)}</span>
-                </div>
-              </a>`;
-          } catch (e) {}
-        }
-
-        let content = formattedText + linkPreviewHtml;
-        if (m.type === "poll") {
-          const opts = m.pollOptions || ["Option 1", "Option 2"];
-          content = `
-            <div style="font-weight:700; margin-bottom:6px;"><i class="fa-solid fa-square-poll-vertical"></i> Interactive Poll</div>
-            <div style="font-size:0.84rem; margin-bottom:8px;">${escapeHTML((m.text || "").split("\n")[1] || "")}</div>
-            <button type="button" class="btn btn-sm" style="width:100%; margin-bottom:4px; background:var(--sidebar-bg); border:1px solid var(--border-color);" onclick="votePollOption('${roomId}', '${key}', 0, '${msgEndpoint}')">1️⃣ ${escapeHTML(opts[0])}</button>
-            <button type="button" class="btn btn-sm" style="width:100%; background:var(--sidebar-bg); border:1px solid var(--border-color);" onclick="votePollOption('${roomId}', '${key}', 1, '${msgEndpoint}')">2️⃣ ${escapeHTML(opts[1])}</button>`;
-        } else if (m.type === "round_video") {
-          const videoUrl = safeMediaUrl(m.mediaUrl, "video");
-          content = videoUrl ? `
-            <div style="width:170px; height:170px; border-radius:50%; overflow:hidden; border:3px solid var(--primary); background:#000;">
-              <video src="${escapeHTML(videoUrl)}" controls playsinline loop preload="none" style="width:100%; height:100%; object-fit:cover;"></video>
-            </div>
-            <div style="font-size:0.74rem; margin-top:4px; text-align:center;">📹 Round Video Note</div>`
-            : '<span class="empty-state-box">Video unavailable</span>';
-        } else if (m.type === "image") {
-          const imageUrl = safeMediaUrl(m.mediaUrl, "image");
-          content = imageUrl
-            ? `<img src="${escapeHTML(imageUrl)}" loading="lazy" decoding="async" onclick="openMediaLightbox(${jsStringArg(imageUrl)})" style="max-width:100%; border-radius:10px; display:block; margin-bottom:4px; cursor:pointer;" /><span style="font-size:0.85rem;">${formattedText}</span>`
-            : `<span class="empty-state-box">Image unavailable</span><span style="font-size:0.85rem;">${formattedText}</span>`;
-        } else if (m.type === "audio") {
-          const audioUrl = safeMediaUrl(m.mediaUrl, "audio");
-          content = audioUrl ? `
-            <div style="display:flex; flex-direction:column; gap:6px; min-width:190px;">
-              <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-size:0.7rem; color:var(--text-muted);">Voice Note</span>
-                <button type="button" class="voice-speed-btn" id="speed-btn-${key}" onclick="cycleVoiceSpeed('${key}')">1x</button>
-              </div>
-              <audio controls preload="none" src="${escapeHTML(audioUrl)}" id="audio-${key}" ontimeupdate="updateVoiceProgress('${key}')" style="width:180px; height:32px;"></audio>
-              <div class="voice-progress-wrap"><div class="voice-progress-fill" id="progress-${key}"></div></div>
-            </div>`
-            : '<span class="empty-state-box">Voice note unavailable</span>';
-        }
-
-        const tally = {};
-        if (m.reactions && typeof m.reactions === "object") {
-          Object.values(m.reactions).forEach(em => { tally[em] = (tally[em] || 0) + 1; });
-        }
-        const reactionsHtml = Object.keys(tally).length
-          ? `<div class="msg-reactions-bar">${Object.entries(tally).map(([em, cnt]) => `<span class="reaction-chip" onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', ${jsStringArg(em)})">${em} ${cnt}</span>`).join("")}</div>`
-          : "";
-
-        const quickReactHtml = `
-          <div class="quick-react-row" aria-label="Quick reactions">
-            <span onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '👍')">👍</span>
-            <span onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '❤️')">❤️</span>
-            <span onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '🔥')">🔥</span>
-            <span onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '✅')">✅</span>
-            <span onclick="toggleMsgReaction('${roomId}', '${key}', '${msgEndpoint}', '👏')">👏</span>
-          </div>`;
-
-        const threadCount = m.threads ? Object.keys(m.threads).length : 0;
-        const senderHtml = (isGroup && !isMe) ? `<div style="font-size:0.7rem; color:var(--primary); font-weight:700; margin-bottom:2px;">${escapeHTML(m.senderName || "User")}</div>` : "";
-        const payloadEnc = encodeURIComponent(JSON.stringify({ text: m.text || "", type: m.type || "text", mediaUrl: m.mediaUrl || "", fileName: m.fileName || "" }));
-
-        let actionsHtml = `
-          <div class="message-actions-bar" aria-label="Message actions">
-            <span style="cursor:pointer; color:var(--primary);" onclick="prepareReplyMessage(${jsStringArg(m.senderName || "")}, ${jsStringArg(m.text || "")})">Reply</span>
-            <span style="cursor:pointer; color:#60a5fa;" onclick="openThreadDrawer('${roomId}', '${key}', '${msgEndpoint}', ${jsStringArg(m.senderName || "")}, ${jsStringArg(m.text || "")})">Thread${threadCount ? ` (${threadCount})` : ""}</span>
-            <span style="cursor:pointer;" onclick="openForwardModal('${payloadEnc}')">Forward</span>
-            <span style="cursor:pointer;" onclick="starChatMessageItem('${key}', ${jsStringArg(m.senderName || "")}, ${jsStringArg(m.text || "")})">Star</span>
-            <span style="cursor:pointer;" onclick="pinChatMessageBanner('${roomId}', ${jsStringArg(m.text || "")})">Pin</span>`;
-        if (isMe) {
-          actionsHtml += `
-            <span style="cursor:pointer;" onclick="editMessagePrompt('${roomId}', '${key}', '${msgEndpoint}', ${jsStringArg(m.text || "")})">Edit</span>
-            <span style="cursor:pointer; color:var(--danger);" onclick="deleteMessage('${roomId}', '${key}', '${msgEndpoint}')">Delete</span>`;
-        }
-        actionsHtml += "</div>";
-
-        // The current message schema confirms the sender's database write only.
-        // Do not display Delivered/Seen until recipient-side receipts are implemented.
-        const receiptTicks = isMe
-          ? (m._failed
-            ? `<span style="color:var(--danger);">Not sent</span> <button type="button" class="btn btn-sm" style="padding:2px 7px; min-height:22px; font-size:0.68rem;" onclick="retryPendingMessage(${jsStringArg(roomId)}, ${jsStringArg(key)})">Retry</button>`
-            : m._pending
-              ? `<span style="color:var(--text-muted);"><i class="fa-solid fa-clock"></i> Sending…</span>`
-              : `<span title="Sent"><i class="fa-solid fa-check" style="color:var(--text-muted); font-size:0.65rem;"></i> Sent</span>`)
-          : "";
-
-        const el = document.createElement("div");
-        el.className = `message ${isMe ? "outgoing" : "incoming"}`;
-        if (m.deletedAt) {
-          el.innerHTML = `${senderHtml}<span class="deleted-msg-placeholder"><i class="fa-solid fa-ban"></i> Message deleted</span><span class="msg-time">${timeStr}</span>`;
-        } else {
-          const extraActions = `<span style="cursor:pointer;" onclick="copyMessageText(${jsStringArg(m.text || "")})">Copy</span>` + (m.mediaUrl ? `<span style="cursor:pointer;" onclick="downloadMediaFile(${jsStringArg(m.mediaUrl)}, ${jsStringArg(m.fileName || "primetalk-media")})">Save</span>` : "");
-          const finalActions = actionsHtml.replace("</div>", extraActions + "</div>");
-          el.innerHTML = `${senderHtml}${replyQuoteHtml}${content}${reactionsHtml}${quickReactHtml}${finalActions}<span class="msg-time">${timeStr}${editedTag} ${receiptTicks}</span>`;
-        }
-
-        let touchStartX = 0;
-        let longPressTimer = null;
-        let longPressTriggered = false;
-        let pointerStart = null;
-        const menuOptions = {
-          roomId, key, endpoint: msgEndpoint, senderName: m.senderName || "User",
-          text: m.text || "", payloadEnc, mediaUrl: m.mediaUrl || "",
-          fileName: m.fileName || "", isMe
-        };
-        el.addEventListener("touchstart", e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
-        el.addEventListener("touchend", e => {
-          if (e.changedTouches[0].screenX - touchStartX > 65) {
-            prepareReplyMessage(m.senderName || "User", m.text || "Media");
-            showToast("Swiped to reply.");
-          }
-        }, { passive: true });
-        el.addEventListener("pointerdown", e => {
-          if (e.pointerType !== "touch" || e.button !== 0) return;
-          longPressTriggered = false;
-          pointerStart = { x: e.clientX, y: e.clientY };
-          clearTimeout(longPressTimer);
-          longPressTimer = setTimeout(() => {
-            longPressTriggered = true;
-            window.showMessageContextMenu(menuOptions, e.clientX, e.clientY);
-          }, 520);
-        });
-        el.addEventListener("pointermove", e => {
-          if (!pointerStart || !longPressTimer) return;
-          if (Math.abs(e.clientX - pointerStart.x) > 10 || Math.abs(e.clientY - pointerStart.y) > 10) {
-            clearTimeout(longPressTimer); longPressTimer = null;
-          }
-        });
-        const clearLongPress = () => { clearTimeout(longPressTimer); longPressTimer = null; pointerStart = null; };
-        el.addEventListener("pointerup", clearLongPress);
-        el.addEventListener("pointercancel", clearLongPress);
-        el.addEventListener("contextmenu", e => {
-          e.preventDefault();
-          window.showMessageContextMenu(menuOptions, e.clientX, e.clientY);
-        });
-        el.addEventListener("click", e => {
-          if (longPressTriggered) { e.preventDefault(); e.stopPropagation(); longPressTriggered = false; }
-        }, true);
-
-        renderFragment.appendChild(el);
+        fragment.appendChild(item);
       });
-
-      msgBox.appendChild(renderFragment);
-      if (!userScrolledUp) {
-        msgBox.scrollTop = msgBox.scrollHeight;
-        document.getElementById("jump-to-latest-btn")?.classList.add("hidden");
-      } else {
-        document.getElementById("jump-to-latest-btn")?.classList.remove("hidden");
-      }
+      box.appendChild(fragment);
+      if (!userScrolledUp) box.scrollTop = box.scrollHeight;
     }
-
-    window.scrollMessagesToBottom = function(smooth = true) {
-      const msgBox = document.getElementById("messages-container");
-      if (!msgBox) return;
-      msgBox.scrollTo({ top: msgBox.scrollHeight, behavior: smooth ? "smooth" : "auto" });
-      document.getElementById("jump-to-latest-btn")?.classList.add("hidden");
-    };
-
-    window.muteCurrentChatForHour = function() {
-      if (!activeChatRoom) { showToast("Open a chat before muting notifications.", "warn"); return; }
-      const uid = currentUser?.uid || "demo_user";
-      const roomId = activeChatRoom.isGroup ? activeChatRoom.id : (uid < activeChatRoom.id ? `${uid}_${activeChatRoom.id}` : `${activeChatRoom.id}_${uid}`);
-      try {
-        localStorage.setItem(`pt_mute_${roomId}`, String(Date.now() + 60 * 60 * 1000));
-        showToast("Notifications muted for this chat for 1 hour.");
-      } catch (error) {
-        showToast("Could not save mute preference in this browser.", "error");
-      }
-    };
-
-    window.closeActiveChat = () => {
-      activeChatOpenToken++;
-      clearActiveChatSubscriptions();
-      document.getElementById("chat-screen-pane")?.classList.add("hidden");
-    };
-
-    window.handleTypingInput = function() {
-      const val = document.getElementById("message-input")?.value || "";
-      updateMentionAutocomplete(val);
-      if (activeChatRoom) {
-        const uid = currentUser?.uid || "demo_user";
-        const roomId = activeChatRoom.isGroup ? activeChatRoom.id : (uid < activeChatRoom.id ? `${uid}_${activeChatRoom.id}` : `${activeChatRoom.id}_${uid}`);
-        const mapKey = `${activeChatRoom.isGroup ? "grp_" : "dm_"}${activeChatRoom.id}`;
-        if (val.trim()) localStorage.setItem(`pt_draft_${roomId}`, val);
-        else localStorage.removeItem(`pt_draft_${roomId}`);
-        if (chatStateMap.has(mapKey)) {
-          const hadDraft = chatStateMap.get(mapKey).hasDraft;
-          const hasDraftNow = Boolean(val.trim());
-          if (hadDraft !== hasDraftNow) {
-            chatStateMap.get(mapKey).hasDraft = hasDraftNow;
-            renderUnifiedChatsList();
-          }
-        }
-      }
-      if (val.trim() === "/") {
-        openCommandPaletteModal();
-        renderCommandPaletteList("/");
-        return;
-      }
-      if (!activeChatRoom || !currentUser || isDemoMode) return;
-      const roomId = activeChatRoom.isGroup ? activeChatRoom.id : (currentUser.uid < activeChatRoom.id ? `${currentUser.uid}_${activeChatRoom.id}` : `${activeChatRoom.id}_${currentUser.uid}`);
-      const typingRef = ref(db, `typing/${roomId}/${currentUser.uid}`);
-      set(typingRef, true);
-      clearTimeout(typingTimeout);
-      typingTimeout = setTimeout(() => set(typingRef, false), 1800);
-    };
-
-    window.handleKeyPress = e => { if (e.key === "Enter") sendMessage(); };
-
-    window.sendMessage = async function() {
-      const input = document.getElementById("message-input");
-      const text = input?.value.trim() || "";
-      if (!text || !activeChatRoom) return;
-
-      if (demoStore.spamEnabled && demoStore.spamKeywords.some(kw => kw && text.toLowerCase().includes(kw))) {
-        showToast("Blocked by Keyword/Spam Filter.", "error");
-        return;
-      }
-
-      if (text === "/clear") { input.value = ""; handleTypingInput(); clearCurrentChatMessages(); return; }
-      if (text === "/call") { input.value = ""; handleTypingInput(); startWebRTCCall("audio"); return; }
-      if (text === "/removepin") { input.value = ""; handleTypingInput(); removePasscodeCompletely(); return; }
-      if (text === "/mute") { input.value = ""; handleTypingInput(); muteCurrentChatForHour(); return; }
-      if (text === "/help") { input.value = ""; handleTypingInput(); showToast("Commands: /clear, /call, /removepin, /mute, /help"); return; }
-
-      // Prevent rapid Enter/button taps from sending the same input twice.
-      if (isTextMessageSending) return;
-      isTextMessageSending = true;
-      try {
-        const delivered = await sendMsgPayload({ text, type: "text" });
-        if (!delivered) return;
-        // Keep text typed while the previous message was awaiting Firebase.
-        if (input && input.value.trim() === text) {
-          input.value = "";
-          handleTypingInput();
-        }
-        cancelReply();
-      } finally {
-        isTextMessageSending = false;
-      }
-
-    };
-
-    async function sendMsgPayload(payload) {
-      if (!activeChatRoom) { showToast("Open a chat before sending a message.", "error"); return false; }
-      const room = { ...activeChatRoom };
-      const uid = currentUser?.uid || "demo_user";
-      if (!isDemoMode && !currentUser?.uid) { showToast("Your session expired. Please sign in again.", "error"); return false; }
-      const roomId = room.isGroup ? room.id : (uid < room.id ? uid + "_" + room.id : room.id + "_" + uid);
-      const endpoint = room.isGroup ? "group_messages/" + roomId : "direct_messages/" + roomId;
-      const msgObj = { senderUid: uid, senderName: currentUserProfile?.name || "User", receiverUid: room.isGroup ? "" : room.id, text: payload.text || "", type: payload.type || "text", mediaUrl: payload.mediaUrl || "", fileName: payload.fileName || "", isViewOnce: payload.isViewOnce || false, viewed: false, disappearingTimer: disappearingTimerSec, replyTo: replyingToMsg || null, pollOptions: payload.pollOptions || null, pollVotes: payload.pollVotes || null, timestamp: Date.now() };
-      if (isDemoMode) {
-        demoStore.messages[roomId] = demoStore.messages[roomId] || {};
-        demoStore.messages[roomId]["m_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6)] = msgObj;
-        renderMessagesCollection(roomId, endpoint, demoStore.messages[roomId], room.isGroup, room.name, false);
-        const mapKey = (room.isGroup ? "grp_" : "dm_") + room.id;
-        if (chatStateMap.has(mapKey)) { chatStateMap.get(mapKey).lastText = msgObj.senderName.split(" ")[0] + ": " + msgObj.text; chatStateMap.get(mapKey).lastTs = msgObj.timestamp; renderUnifiedChatsList(); }
-        return true;
-      }
-      const tempKey = "pending_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-      // Allocate the server key once. If acknowledgement times out, retries reuse
-      // this exact key so a write that actually reached Firebase is never duplicated.
-      const newMsgRef = push(ref(db, endpoint));
-      if (!pendingOptimisticMsgs.has(roomId)) pendingOptimisticMsgs.set(roomId, new Map());
-      pendingOptimisticMsgs.get(roomId).set(tempKey, { ...msgObj, timestamp: Date.now(), _pending: true, _failed: false, _firebaseKey: newMsgRef.key, _isGroup: Boolean(room.isGroup) });
-      const existingCached = readCachedMessages(roomId) || {};
-      renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, existingCached), room.isGroup, room.name, false);
-
-      let sendStage = "message write";
-      try {
-        // Send directly to the canonical Firebase room. Avoid extra membership
-        // reads/writes before every message; Firebase authorization remains
-        // authoritative for the message write itself.
-        sendStage = "message write";
-        const clientTs = Date.now();
-        await set(newMsgRef, { ...msgObj, timestamp: clientTs, serverTs: serverTimestamp() });
-        pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
-        const updatedCache = { ...(readCachedMessages(roomId) || {}), [newMsgRef.key]: { ...msgObj, timestamp: clientTs } };
-        writeCachedMessages(roomId, updatedCache);
-        if (activeChatRoom && activeChatRoom.id === room.id && Boolean(activeChatRoom.isGroup) === Boolean(room.isGroup)) {
-          renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, updatedCache), room.isGroup, room.name, false);
-        }
-        if (disappearingTimerSec > 0) setTimeout(() => remove(ref(db, endpoint + "/" + newMsgRef.key)).catch(err => console.warn("Message expiry cleanup failed:", err)), disappearingTimerSec * 1000);
-        return true;
-      } catch (err) {
-        console.error("PrimeTalk message send acknowledgement failed:", err);
-        // A rejected/late acknowledgement does not prove the write failed.
-        // First check whether the live listener already observed this exact key,
-        // then verify that same key once before showing a Retry action.
-        const pendingMap = pendingOptimisticMsgs.get(roomId);
-        if (!pendingMap?.has(tempKey)) {
-          showToast("Message sent.", "success");
-          return true;
-        }
-        let confirmedSnap = null;
-        try {
-          confirmedSnap = await primeTalkDbRead(get(newMsgRef), "Message delivery confirmation", 2500);
-        } catch (confirmError) {
-          console.warn("PrimeTalk message confirmation read was inconclusive:", confirmError);
-        }
-        if (confirmedSnap?.exists()) {
-          pendingMap.delete(tempKey);
-          const confirmedMessage = confirmedSnap.val() || msgObj;
-          const confirmedCache = { ...(readCachedMessages(roomId) || {}), [newMsgRef.key]: confirmedMessage };
-          writeCachedMessages(roomId, confirmedCache);
-          if (activeChatRoom && activeChatRoom.id === room.id && Boolean(activeChatRoom.isGroup) === Boolean(room.isGroup)) {
-            renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, confirmedCache), room.isGroup, room.name, false);
-          }
-          showToast("Message sent.", "success");
-          return true;
-        }
-        const failedPending = pendingMap.get(tempKey);
-        if (failedPending) {
-          failedPending._pending = false;
-          failedPending._failed = true;
-          failedPending._error = err?.message || err?.code || "Connection timeout";
-        }
-        if (activeChatRoom && activeChatRoom.id === room.id && Boolean(activeChatRoom.isGroup) === Boolean(room.isGroup)) {
-          renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), room.isGroup, room.name, true);
-        }
-        const code = err?.code || "";
-        const detail = err?.message || code || "Connection error";
-        if (sendStage === "chat access verification") {
-          showToast("Chat access could not be confirmed: " + detail, "error");
-        } else if (code === "PERMISSION_DENIED" || String(detail).toLowerCase().includes("permission_denied")) {
-          showToast("Firebase denied the message write (PERMISSION_DENIED). Chat access was checked first; existing Firebase rules were not changed.", "error");
-        } else {
-          showToast("Message send failed: " + detail, "error");
-        }
-        return false;
-      }
-    }
-    window.retryPendingMessage = async function(roomId, tempKey) {
-      const pending = pendingOptimisticMsgs.get(roomId)?.get(tempKey);
-      if (!pending || !pending._firebaseKey || !currentUser?.uid || isDemoMode) return;
-      const room = activeChatRoom ? { ...activeChatRoom } : null;
-      const isGroup = Boolean(pending._isGroup);
-      const endpoint = isGroup ? "group_messages/" + roomId : "direct_messages/" + roomId;
-      pending._failed = false;
-      pending._pending = true;
-      renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), isGroup, room?.name || "Chat", true);
-      try {
-        const payload = { ...pending };
-        delete payload._pending; delete payload._failed; delete payload._error; delete payload._firebaseKey; delete payload._isGroup;
-        await set(ref(db, endpoint + "/" + pending._firebaseKey), { ...payload, serverTs: serverTimestamp() });
-        const firebaseKey = pending._firebaseKey;
-        pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
-        const cache = { ...(readCachedMessages(roomId) || {}), [firebaseKey]: { ...payload } };
-        writeCachedMessages(roomId, cache);
-        if (activeChatRoom && (activeChatRoom.isGroup ? activeChatRoom.id : (currentUser.uid < activeChatRoom.id ? currentUser.uid + "_" + activeChatRoom.id : activeChatRoom.id + "_" + currentUser.uid)) === roomId) {
-          renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), isGroup, room?.name || "Chat", false);
-          const input = document.getElementById("message-input");
-          if (input && input.value.trim() === String(pending.text || "").trim()) { input.value = ""; handleTypingInput(); cancelReply(); }
-        }
-      } catch (error) {
-        // Retry reuses the original Firebase key. Verify that key before marking
-        // it failed, so an acknowledgement timeout cannot create a false error
-        // or encourage a duplicate send.
-        let confirmedSnap = null;
-        try {
-          confirmedSnap = await primeTalkDbRead(get(ref(db, endpoint + "/" + pending._firebaseKey)), "Retry delivery confirmation", 2500);
-        } catch (confirmError) {
-          console.warn("PrimeTalk retry confirmation read was inconclusive:", confirmError);
-        }
-        if (confirmedSnap?.exists()) {
-          const firebaseKey = pending._firebaseKey;
-          pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
-          const confirmedMessage = confirmedSnap.val() || pending;
-          const cache = { ...(readCachedMessages(roomId) || {}), [firebaseKey]: confirmedMessage };
-          writeCachedMessages(roomId, cache);
-          if (activeChatRoom && (activeChatRoom.isGroup ? activeChatRoom.id : (currentUser.uid < activeChatRoom.id ? currentUser.uid + "_" + activeChatRoom.id : activeChatRoom.id + "_" + currentUser.uid)) === roomId) {
-            renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), isGroup, room?.name || "Chat", false);
-          }
-          showToast("Message sent.", "success");
-          return;
-        }
-        pending._pending = false;
-        pending._failed = true;
-        pending._error = error?.message || error?.code || "Connection timeout";
-        if (activeChatRoom) renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), Boolean(activeChatRoom.isGroup), activeChatRoom.name, true);
-        showToast("Message still not confirmed. Tap Retry to safely try again.", "error");
-      }
-    };
 
     window.openThreadDrawer = function(roomId, msgKey, endpoint, senderName, text) {
       activeThreadRoomId = roomId;
