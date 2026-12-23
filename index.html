@@ -2470,6 +2470,8 @@
 
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
     const chatRoomListeners = new Set();
+    // Cache accepted contacts from the live contact listener for chat-list state.
+    const acceptedContactsSession = new Set();
     const chatStateMap = new Map();
     // Keep the latest live presence snapshot even while contact profile metadata hydrates.
     const livePresenceByUid = new Map();
