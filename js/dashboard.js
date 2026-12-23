@@ -20,6 +20,7 @@ function toast(message) {
   toastEl.textContent = message; toastEl.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
 }
+document.addEventListener("primetalk-toast", event => toast(event.detail || "You have a missed call."));
 function safeText(value="") { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function initials(name="P") { return name.trim().slice(0,1).toUpperCase() || "P"; }
 function compressImage(file,maxBytes=280000){return new Promise((resolve,reject)=>{if(!file.type.startsWith("image/"))return reject(new Error("Please choose an image file."));const reader=new FileReader();reader.onerror=()=>reject(new Error("Could not read image."));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error("Invalid image."));img.onload=()=>{const canvas=document.createElement("canvas");const scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);let quality=.82;const encode=()=>{const data=canvas.toDataURL("image/jpeg",quality);if(data.length>maxBytes*1.37&&quality>.35){quality-=.1;return encode();}if(data.length>maxBytes*1.37)return reject(new Error("Image too large. Choose a smaller photo."));resolve(data);};encode();};img.src=reader.result;};reader.readAsDataURL(file);});}
