@@ -3165,31 +3165,7 @@
       });
     }
 
-    function loadIncomingRequests() {
-      const container = document.getElementById("requests-list-container");
-      if (!currentUser || isDemoMode) {
-        if (container) container.innerHTML = '<div class="empty-state-box">No pending friend requests.</div>';
-        return;
-      }
-      listenAppValue(ref(db, `friend_requests/${currentUser.uid}`), snap => {
-        const data = snap.val();
-        container.innerHTML = "";
-        if (data) {
-          Object.values(data).forEach(req => {
-            container.innerHTML += `
-              <div class="chat-item" style="justify-content:space-between;">
-                <div style="display:flex;align-items:center;gap:10px;min-width:0;"><div class="avatar" style="width:42px;height:42px;flex:0 0 42px;overflow:hidden;">${req.avatar ? '<img loading="lazy" decoding="async" src="' + escapeHTML(req.avatar) + '" alt="" />' : escapeHTML(String(req.name || "P").slice(0,2).toUpperCase())}</div><div><strong>${escapeHTML(req.name)}</strong><div style="font-size:0.75rem; color:var(--text-muted);">@${escapeHTML(req.username)}</div></div></div>
-                <div style="display:flex; gap:6px;">
-                  <button type="button" class="btn btn-sm" onclick="acceptRequest('${req.uid}', '${escapeHTML(req.name)}', '${escapeHTML(req.username)}')">Accept</button>
-                  <button type="button" class="btn btn-sm btn-danger" onclick="rejectRequest('${req.uid}')">Reject</button>
-                </div>
-              </div>`;
-          });
-        } else {
-          container.innerHTML = '<div class="empty-state-box">No pending friend requests.</div>';
-        }
-      });
-    }
+    
 
     function loadCallsHistory() {
       const container = document.getElementById("calls-list-container");
