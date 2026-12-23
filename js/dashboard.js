@@ -45,6 +45,9 @@ function renderRows(rows, kind) {
     const title = row.title || row.displayName || "PrimeTalk member";
     const subtitle = row.subtitle || (kind === "requests" ? "Wants to connect with you" : row.lastMessage || row.handle || "");
     button.innerHTML = '<span class="person-avatar">'+safeText(initials(title))+'</span><span class="person-meta"><strong>'+safeText(title)+'</strong><small>'+safeText(subtitle)+'</small></span>';
+    if ((kind === "chats" || kind === "groups") && row.unread) {
+      const badge = document.createElement("span"); badge.className="unread-badge"; badge.textContent="New"; button.appendChild(badge);
+    }
     if (kind === "requests") {
       const accept = document.createElement("span"); accept.className="row-action"; accept.textContent="Accept"; button.appendChild(accept);
     }
@@ -63,10 +66,14 @@ function watchChats(view) {
     chatCache = snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b)=>(b.updatedAt?.toMillis?.()||0)-(a.updatedAt?.toMillis?.()||0));
     const rows = chatCache.filter(c => view === "groups" ? c.isGroup : !c.isGroup).map(c => ({
       ...c, title: c.isGroup ? c.name : (c.memberNames?.[c.members.find(uid => uid !== currentUser.uid)] || "Private conversation"),
-      subtitle: c.lastMessage || (c.isGroup ? "Group conversation" : "Start a conversation")
+      subtitle: c.lastMessage || (c.isGroup ? "Group conversation" : "Start a conversation"),
+      unread: !!(c.lastSenderUid && c.lastSenderUid !== currentUser.uid &&
+        (c.updatedAt?.toMillis?.() || 0) > (c.lastRead?.[currentUser.uid]?.toMillis?.() || 0))
     }));
     renderRows(rows, view);
-    $("#chat-count").textContent = chatCache.filter(c=>!c.isGroup).length;
+    const unreadTotal = chatCache.filter(c => c.lastSenderUid && c.lastSenderUid !== currentUser.uid &&
+      (c.updatedAt?.toMillis?.() || 0) > (c.lastRead?.[currentUser.uid]?.toMillis?.() || 0)).length;
+    $("#chat-count").textContent = unreadTotal;
   }, err => { showEmpty("Could not load chats: "+err.message); });
 }
 function watchFriends() {
@@ -107,6 +114,7 @@ async function openDirectChat(otherUid, otherName, otherPhoto) {
 }
 async function openChat(chatId, data) {
   activeChatId=chatId;
+  updateDoc(doc(db,"chats",chatId),{["lastRead."+currentUser.uid]:serverTimestamp()}).catch(err=>console.warn("Read receipt update failed:",err));
   const isGroup=!!data.isGroup;
   let title=data.name || (data.memberNames?.[data.members?.find(uid=>uid!==currentUser.uid)]) || "Private chat";
   let subtitle=isGroup?"Group conversation":"Private conversation";
@@ -137,7 +145,7 @@ async function openChat(chatId, data) {
   const input=$("#message-input");
   input.addEventListener("input",()=>{updateDoc(doc(db,"chats",chatId),{["typing."+currentUser.uid]:true}).catch(()=>{});clearTimeout(typingTimer);typingTimer=setTimeout(()=>updateDoc(doc(db,"chats",chatId),{["typing."+currentUser.uid]:false}).catch(()=>{}),1400);});
   $("#attach-btn").addEventListener("click",()=>$("#image-file").click());
-  $("#image-file").addEventListener("change",async e=>{const file=e.target.files[0];if(!file)return;try{const imageDataUrl=await compressImage(file);await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,type:"image",imageDataUrl,createdAt:serverTimestamp()});await updateDoc(doc(db,"chats",chatId),{lastMessage:"📷 Image",updatedAt:serverTimestamp()});toast("Image sent!");}catch(err){toast(err.message);}finally{e.target.value="";}});
+  $("#image-file").addEventListener("change",async e=>{const file=e.target.files[0];if(!file)return;try{const imageDataUrl=await compressImage(file);await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,type:"image",imageDataUrl,createdAt:serverTimestamp()});await updateDoc(doc(db,"chats",chatId),{lastMessage:"📷 Image",lastSenderUid:currentUser.uid,updatedAt:serverTimestamp()});toast("Image sent!");}catch(err){toast(err.message);}finally{e.target.value="";}});
   const recordBtn=$("#record-btn");
   recordBtn.addEventListener("click",async()=>{
     if(recorder?.state==="recording"){recorder.stop();recordBtn.textContent="🎙";return;}
@@ -149,7 +157,7 @@ async function openChat(chatId, data) {
         const blob=new Blob(audioChunks,{type:recorder.mimeType||"audio/webm"});if(blob.size>450000)throw new Error("Voice clip is too large. Please record a shorter message.");
         const dataUrl=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});
         await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,type:"audio",audioDataUrl:dataUrl,createdAt:serverTimestamp()});
-        await updateDoc(doc(db,"chats",chatId),{lastMessage:"🎙 Voice message",updatedAt:serverTimestamp()});toast("Voice message sent!");
+        await updateDoc(doc(db,"chats",chatId),{lastMessage:"🎙 Voice message",lastSenderUid:currentUser.uid,updatedAt:serverTimestamp()});toast("Voice message sent!");
       }catch(err){toast(err.message);}};
       recorder.start();recordBtn.textContent="■";toast("Recording… tap ■ to send.");
     }catch(err){toast(err.message);}
@@ -160,7 +168,7 @@ async function openChat(chatId, data) {
     input.value=""; input.focus();
     try{
       await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,text,type:"text",createdAt:serverTimestamp()});
-      await updateDoc(doc(db,"chats",chatId),{lastMessage:text.slice(0,120),updatedAt:serverTimestamp(),["typing."+currentUser.uid]:false});
+      await updateDoc(doc(db,"chats",chatId),{lastMessage:text.slice(0,120),lastSenderUid:currentUser.uid,updatedAt:serverTimestamp(),["typing."+currentUser.uid]:false});
     }catch(err){toast("Message not sent: "+err.message);input.value=text;}
   });
 }
