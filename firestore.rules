@@ -105,7 +105,7 @@ service cloud.firestore {
             && request.resource.data.text.size() <= 4000)
           || (request.resource.data.type == 'audio'
             && request.resource.data.audioDataUrl is string
-            && request.resource.data.audioDataUrl.size() <= 600000));
+            && request.resource.data.audioDataUrl.size() <= 650000));
         allow update, delete: if false;
       }
     }
