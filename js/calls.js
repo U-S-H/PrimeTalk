@@ -67,8 +67,27 @@ async function flushRemoteCandidates() {
 function setupPeer() {
   pc = new RTCPeerConnection(rtcConfig);
   remoteStream = new MediaStream();
-  byId("remote-video").srcObject = remoteStream;
-  pc.ontrack = event => { event.streams[0].getTracks().forEach(track => { if (!remoteStream.getTracks().some(existing => existing.id === track.id)) remoteStream.addTrack(track); }); const video = byId("remote-video"); video.srcObject = remoteStream; video.play?.().catch(() => {}); };
+  const remoteVideo = byId("remote-video");
+  const remoteAudio = byId("remote-audio");
+  remoteVideo.srcObject = remoteStream;
+  remoteVideo.muted = true;
+  remoteAudio.srcObject = remoteStream;
+  remoteVideo.classList.toggle("audio-only", callKind !== "video");
+  pc.ontrack = event => {
+    const tracks = event.streams?.[0]?.getTracks?.() || [event.track];
+    tracks.forEach(track => {
+      if (track && !remoteStream.getTracks().some(existing => existing.id === track.id)) remoteStream.addTrack(track);
+    });
+    remoteVideo.srcObject = remoteStream;
+    remoteAudio.srcObject = remoteStream;
+    remoteVideo.play?.().catch(() => {});
+    remoteAudio.play?.().catch(() => {});
+  };
+  pc.oniceconnectionstatechange = () => {
+    if (!pc) return;
+    if (["connected", "completed"].includes(pc.iceConnectionState)) byId("call-state").textContent = callKind.toUpperCase() + " CALL · CONNECTED";
+    if (pc.iceConnectionState === "failed") byId("call-detail").textContent = "Network connection failed. This network may need a TURN relay.";
+  };
   pc.onconnectionstatechange = () => {
     if (pc && ["failed", "disconnected"].includes(pc.connectionState)) byId("call-detail").textContent = "Connection interrupted. You can end this call and try again.";
     if (pc && pc.connectionState === "connected") byId("call-detail").textContent = "Connected";
