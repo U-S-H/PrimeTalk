@@ -2268,7 +2268,7 @@
         try { await update(ref(db, `users/${currentUser.uid}`), { passcode: "" }); } catch (e) {}
       }
       document.getElementById("passcode-lock-modal")?.classList.add("hidden");
-      updatePinIndicatorUI();
+
       writeAuditLog("REMOVE_PIN", currentUser?.uid || "demo_user", "Passcode PIN removed");
       showToast("Passcode PIN removed completely.");
     };
@@ -2340,49 +2340,6 @@
       }
       updatePinIndicatorUI();
     }
-
-    const COMMAND_CATALOG = [
-      { label: "Show Slash Commands Help", cmd: "/help", action: () => showToast("Slash commands: /clear, /mute, /call, /removepin, /help") },
-      { label: "Remove / Disable Passcode PIN", cmd: "/removepin", action: () => { closeModal("command-palette-modal"); removePasscodeCompletely(); } },
-      { label: "Start Audio Call", cmd: "/call", action: () => { closeModal("command-palette-modal"); startWebRTCCall("audio"); } },
-      { label: "Mute Chat Notifications", cmd: "/mute", action: () => { closeModal("command-palette-modal"); muteCurrentChatForHour(); } },
-      { label: "Clear Current Chat Messages", cmd: "/clear", action: () => { closeModal("command-palette-modal"); clearCurrentChatMessages(); } },
-      { label: "Open Chats Tab", cmd: "/chats", action: () => { switchNavTab("chats"); closeModal("command-palette-modal"); } },
-      { label: "Open Vault Tab", cmd: "/vault", action: () => { switchNavTab("gallery"); closeModal("command-palette-modal"); } },
-      { label: "Open Settings Tab", cmd: "/settings", action: () => { switchNavTab("profile"); closeModal("command-palette-modal"); } }
-    ];
-
-    window.openCommandPaletteModal = function() {
-      openModal("command-palette-modal");
-      renderCommandPaletteList("");
-      setTimeout(() => document.getElementById("cmd-palette-filter")?.focus(), 40);
-    };
-
-    window.renderCommandPaletteList = function(filterText = "") {
-      const list = document.getElementById("cmd-palette-list");
-      if (!list) return;
-      const q = (filterText || "").trim().toLowerCase();
-      const matches = COMMAND_CATALOG.filter(c => c.label.toLowerCase().includes(q) || c.cmd.toLowerCase().includes(q));
-      list.innerHTML = matches.length
-        ? matches.map((m, idx) => `
-          <div class="cmd-palette-item" onclick="runCommandPaletteIndex(${idx})">
-            <span>${escapeHTML(m.label)}</span>
-            <code style="color:var(--primary); font-size:0.75rem;">${escapeHTML(m.cmd)}</code>
-          </div>`).join("")
-        : '<div class="empty-state-box">No matching commands.</div>';
-    };
-
-    window.runCommandPaletteIndex = function(idx) {
-      const item = COMMAND_CATALOG[idx];
-      if (item && typeof item.action === "function") item.action();
-    };
-
-    document.addEventListener("keydown", e => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        openCommandPaletteModal();
-      }
-    });
 
     window.switchNavTab = function(tabName) {
       document.querySelectorAll(".pane-content").forEach(el => el.classList.add("hidden"));
@@ -2660,8 +2617,7 @@
             syncUserDirectoryProfile(currentUserProfile).catch(error => {
               console.warn("PrimeTalk background directory sync failed:", error);
             });
-            const pin = currentUserProfile.passcode || localStorage.getItem("pt_v6_local_pin");
-            if (pin) document.getElementById("passcode-lock-modal")?.classList.remove("hidden");
+
             updatePinIndicatorUI();
 
             document.getElementById("auth-overlay")?.classList.add("hidden");
@@ -4245,7 +4201,6 @@
       if (window.__ptAppBooted) reportActionFailure(event.reason?.message || event.reason || "A request could not be completed.");
     });
 
-    restoreAppearanceSettings();
     renderSpamKeywords();
     renderAuditLogsBox();
     window.__ptAppBooted = true;
