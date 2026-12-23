@@ -171,7 +171,6 @@
       cursor: pointer;
     }
     .health-pill.demo { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border-color: rgba(59, 130, 246, 0.35); }
-    .health-pill.reconnecting { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border-color: rgba(245, 158, 11, 0.38); }
 
     .install-pwa-btn {
       background: linear-gradient(135deg, var(--primary), #059669);
@@ -3929,28 +3928,8 @@
         });
       }
       const messageRef = query(ref(db, msgEndpoint), limitToLast(activeMessageLimit));
-      const messageLoadTimer = setTimeout(async () => {
-        if (firstMessageSnapshotReceived || openToken !== activeChatOpenToken) return;
-        try {
-          const snap = await primeTalkDbRead(get(messageRef), "Message read", 5000);
-          if (firstMessageSnapshotReceived || openToken !== activeChatOpenToken) return;
-          firstMessageSnapshotReceived = true;
-          const serverVal = snap.val() || {};
-          writeCachedMessages(roomId, serverVal);
-          renderMessagesCollection(roomId, msgEndpoint, mergeRoomMessagesWithPending(roomId, serverVal), isGroup, name, userScrolledUp);
-          return;
-        } catch (e) {}
-        const fallbackCache = readCachedMessages(roomId);
-        if (fallbackCache && Object.keys(fallbackCache).length) {
-          renderMessagesCollection(roomId, msgEndpoint, mergeRoomMessagesWithPending(roomId, fallbackCache), isGroup, name, true);
-          showToast("Showing cached messages while reconnecting…", "warn");
-        } else if (messagesBox) {
-          messagesBox.innerHTML = '<div class="empty-state-box">No messages yet or still connecting… <button type="button" class="btn btn-sm" onclick="openActiveChat(' + jsStringArg(id) + ',' + jsStringArg(name) + ',' + (isGroup ? "true" : "false") + ')">Retry</button></div>';
-        }
-      }, 2500);
       activeChatUnsubscribers.push(onValue(messageRef, snapshot => {
         firstMessageSnapshotReceived = true;
-        clearTimeout(messageLoadTimer);
         if (openToken !== activeChatOpenToken) return;
         const serverVal = snapshot.val() || {};
         writeCachedMessages(roomId, serverVal);
