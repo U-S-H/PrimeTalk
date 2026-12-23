@@ -10,6 +10,8 @@ import { initCallFeatures, setActiveCallChat } from "./calls.js";
 import { enablePushNotifications } from "./notifications.js";
 
 const $ = (s) => document.querySelector(s);
+const profileCache = new Map();
+const REACTIONS = ["❤️","😂","👍","😮","😢","🔥"];
 const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
 let currentUser = null, myProfile = null, activeView = "chats", activeChatId = null;
 let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [];
@@ -46,7 +48,9 @@ function renderRows(rows, kind) {
     button.className = "person-row" + (row.id === activeChatId ? " selected" : "");
     const title = row.title || row.displayName || "PrimeTalk member";
     const subtitle = row.subtitle || (kind === "requests" ? "Wants to connect with you" : row.lastMessage || row.handle || "");
-    button.innerHTML = '<span class="person-avatar">'+safeText(initials(title))+'</span><span class="person-meta"><strong>'+safeText(title)+'</strong><small>'+safeText(subtitle)+'</small></span>';
+    const avatar=document.createElement("span");avatar.className="person-avatar";
+    if(row.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(row.photoURL)+")";avatar.classList.add("has-photo");}else avatar.textContent=initials(title);
+    const meta=document.createElement("span");meta.className="person-meta";const strong=document.createElement("strong");strong.textContent=title;const small=document.createElement("small");small.textContent=subtitle;meta.append(strong,small);button.append(avatar,meta);
     if ((kind === "chats" || kind === "groups") && row.unread) {
       const badge = document.createElement("span"); badge.className="unread-badge"; badge.textContent="New"; button.appendChild(badge);
     }
@@ -83,7 +87,7 @@ function watchFriends() {
   stopList = onSnapshot(collection(db,"users",currentUser.uid,"friends"), async snap => {
     const rows = await Promise.all(snap.docs.map(async d => {
       const p = await getDoc(doc(db,"publicProfiles",d.id));
-      return p.exists() ? {id:d.id,uid:d.id,...p.data()} : null;
+      if(p.exists()){profileCache.set(d.id,p.data());return {id:d.id,uid:d.id,...p.data()};} return null;
     }));
     renderRows(rows.filter(Boolean), "friends");
   }, err => showEmpty("Could not load friends: "+err.message));
@@ -136,15 +140,27 @@ async function openChat(chatId, data) {
   const messagesEl=$("#messages");
   if(otherUid) stopPresence=onSnapshot(doc(db,"presence",otherUid),async snap=>{const p=snap.data(),el=$("#chat-presence");if(!el)return;const profile=await getDoc(doc(db,"publicProfiles",otherUid));const visible=profile.exists()?profile.data().showLastSeen!==false:true;el.textContent=p?.state==="online"?"● Online":visible&&p?.lastSeen?.toDate?"Last seen "+p.lastSeen.toDate().toLocaleString():"Offline";});
   const q=query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","asc"),limit(100));
-  stopMessages=onSnapshot(q,snap=>{
+  const messageProfiles=new Map();
+  stopMessages=onSnapshot(q,async snap=>{
     messagesEl.innerHTML="";
+    const senderIds=[...new Set(snap.docs.map(d=>d.data().senderId).filter(Boolean))];
+    await Promise.all(senderIds.map(async uid=>{if(!messageProfiles.has(uid)){let p=uid===currentUser.uid?myProfile:profileCache.get(uid);if(!p){const ps=await getDoc(doc(db,"publicProfiles",uid));p=ps.exists()?ps.data():{};}messageProfiles.set(uid,p||{});}}));
     snap.docs.forEach(d=>{
-      const m=d.data(), el=document.createElement("div");
-      el.className="message"+(m.senderId===currentUser.uid?" mine":"");
-      if(m.type==="audio" && m.audioDataUrl){const player=document.createElement("audio");player.controls=true;player.preload="none";player.src=m.audioDataUrl;el.appendChild(player);}else if(m.type==="image"&&m.imageDataUrl){const image=document.createElement("img");image.src=m.imageDataUrl;image.alt="Shared image";image.loading="lazy";image.className="shared-image";el.appendChild(image);}else el.textContent=m.text || "";
-      const time=document.createElement("small");
-      time.textContent=m.createdAt?.toDate ? m.createdAt.toDate().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "sending";
-      el.appendChild(time); messagesEl.appendChild(el);
+      const m=d.data(),el=document.createElement("div");el.className="message"+(m.senderId===currentUser.uid?" mine":"");
+      const sender=messageProfiles.get(m.senderId)||{},avatar=document.createElement("span");avatar.className="message-avatar";
+      if(sender.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(sender.photoURL)+")";avatar.classList.add("has-photo");}else avatar.textContent=initials(sender.displayName||"P");
+      const body=document.createElement("div");body.className="message-body";
+      if(m.replyTo){const quote=document.createElement("div");quote.className="reply-quote";quote.textContent="↪ "+(m.replyTo.senderName||"Message")+": "+(m.replyTo.text||"Attachment");body.appendChild(quote);}
+      if(m.type==="audio"&&m.audioDataUrl){const player=document.createElement("audio");player.controls=true;player.preload="none";player.src=m.audioDataUrl;body.appendChild(player);}
+      else if(m.type==="image"&&m.imageDataUrl){const image=document.createElement("img");image.src=m.imageDataUrl;image.alt="Shared image";image.loading="lazy";image.className="shared-image";body.appendChild(image);}
+      else {const text=document.createElement("div");text.textContent=m.text||"";body.appendChild(text);}
+      const time=document.createElement("small");time.textContent=m.createdAt?.toDate?m.createdAt.toDate().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"sending";body.appendChild(time);
+      const actions=document.createElement("div");actions.className="message-actions";
+      const reply=document.createElement("button");reply.type="button";reply.textContent="Reply";reply.addEventListener("click",()=>{window.replyDraft={id:d.id,senderName:sender.displayName||"Member",text:m.text||"Attachment"};$("#message-input").placeholder="Replying to "+window.replyDraft.senderName+"…";$("#message-input").focus();});
+      const react=document.createElement("button");react.type="button";react.textContent="☺ React";react.addEventListener("click",()=>{const picker=document.createElement("span");picker.className="reaction-picker";REACTIONS.forEach(emoji=>{const rb=document.createElement("button");rb.type="button";rb.textContent=emoji;rb.addEventListener("click",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:emoji});picker.remove();}catch(err){toast("Reaction failed: "+err.message);}});picker.appendChild(rb);});actions.appendChild(picker);});
+      actions.append(reply,react);body.appendChild(actions);
+      if(m.reactions){const line=document.createElement("div");line.className="message-reactions";Object.values(m.reactions).forEach(emoji=>{const chip=document.createElement("span");chip.textContent=emoji;line.appendChild(chip);});body.appendChild(line);}
+      el.append(avatar,body);messagesEl.appendChild(el);
     });
     messagesEl.scrollTop=messagesEl.scrollHeight;
   },err=>toast("Message listener: "+err.message));
@@ -173,7 +189,9 @@ async function openChat(chatId, data) {
     e.preventDefault(); const input=$("#message-input"), text=input.value.trim(); if(!text)return;
     input.value=""; input.focus();
     try{
-      await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,text,type:"text",createdAt:serverTimestamp()});
+      const replyTo=window.replyDraft?{messageId:window.replyDraft.id,senderName:window.replyDraft.senderName,text:window.replyDraft.text}:null;
+      await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,text,type:"text",...(replyTo?{replyTo}:{}),createdAt:serverTimestamp()});
+      window.replyDraft=null;input.placeholder="Write a message…";
       await updateDoc(doc(db,"chats",chatId),{lastMessage:text.slice(0,120),lastSenderUid:currentUser.uid,updatedAt:serverTimestamp(),["typing."+currentUser.uid]:false});
     }catch(err){toast("Message not sent: "+err.message);input.value=text;}
   });
@@ -243,7 +261,7 @@ async function searchPeople() {
   feedback.textContent="Searching PrimeTalk…";
   try{
     const q=query(collection(db,"publicProfiles"),orderBy("handle"),startAt(term),endAt(term+"\uf8ff"),limit(15));
-    const snap=await getDocs(q), profiles=snap.docs.map(d=>d.data()).filter(p=>p.uid!==currentUser.uid);
+    const snap=await getDocs(q), profiles=snap.docs.map(d=>d.data()).filter(p=>p.uid!==currentUser.uid);profiles.forEach(p=>profileCache.set(p.uid,p));
     if(!profiles.length){feedback.textContent="No matching users found. Try another username.";return;}
     feedback.textContent=profiles.length+" user(s) found.";
     profiles.forEach(p=>{
@@ -325,7 +343,7 @@ onAuthStateChanged(auth,async user=>{
       await setDoc(profileRef,{uid:user.uid,displayName:user.displayName||"PrimeTalk member",handle,photoURL:"",bio:"",createdAt:serverTimestamp()});
       profileSnap=await getDoc(profileRef);
     }
-    myProfile=profileSnap.data();
+    myProfile=profileSnap.data();profileCache.set(user.uid,myProfile);
     $("#my-name").textContent=myProfile.displayName||"PrimeTalk member";
     $("#my-handle").textContent="@"+myProfile.handle;
     $("#my-avatar").textContent=initials(myProfile.displayName);
