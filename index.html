@@ -2016,11 +2016,9 @@
     let replyingToMsg = null;
     let pendingForwardPayload = null;
 
-    let activeThreadMsgKey = null;
-    let activeThreadEndpoint = null;
-    let activeThreadRoomId = null;
-    let activeThreadReplies = {};
-    let activeThreadUnsubscribe = null;
+
+
+
 
     let peerConnection = null;
     let localStream = null;
@@ -2138,10 +2136,6 @@
       return avatarUrl
         ? `<img src="${escapeHTML(avatarUrl)}" alt="" loading="lazy" />`
         : escapeHTML(String(fallback || "U").substring(0, 2).toUpperCase());
-    }
-
-    function safeVipFrame(value) {
-      return ["frame-gold", "frame-diamond", "frame-fire"].includes(String(value || "")) ? String(value) : "";
     }
 
     window.showToast = function(message, type = "info") {
