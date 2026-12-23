@@ -1554,10 +1554,10 @@
       <div class="pt-welcome-brand"><div class="pt-welcome-brand-mark"><i class="fa-solid fa-comments"></i></div><div class="pt-welcome-brand-name">PrimeTalk</div></div>
       <div class="pt-welcome-eyebrow"><i class="fa-solid fa-sparkles"></i> YOUR SPACE TO CONNECT</div>
       <h1 id="pt-welcome-title" class="pt-welcome-title">Conversations that bring us <span>closer.</span></h1>
-      <p class="pt-welcome-copy">Chat with friends, share moments, create groups and connect through voice and video calls — all in one simple place.</p>
+      <p class="pt-welcome-copy">Chat with friends and connect through realtime voice and video calls.</p>
       <div class="pt-welcome-features">
         <div class="pt-welcome-feature"><i class="fa-solid fa-message"></i><strong>Messaging</strong><small>Chats, replies &amp; reactions</small></div>
-        <div class="pt-welcome-feature"><i class="fa-solid fa-users"></i><strong>Communities</strong><small>Groups &amp; shared moments</small></div>
+        <div class="pt-welcome-feature"><i class="fa-solid fa-magnifying-glass"></i><strong>Find people</strong><small>Search and connect</small></div>
         <div class="pt-welcome-feature"><i class="fa-solid fa-video"></i><strong>Voice &amp; Video</strong><small>Connect face to face</small></div>
       </div>
       <div class="pt-welcome-actions">
@@ -1623,7 +1623,7 @@
         <h2 id="auth-mode-title" class="pt-auth-heading">Welcome back</h2>
         <p id="auth-mode-caption">Login to continue to your conversations.</p>
       </div>
-      <div class="pt-auth-benefits" aria-label="PrimeTalk features"><span><i class="fa-solid fa-message"></i> Messaging</span><span><i class="fa-solid fa-users"></i> Groups</span><span><i class="fa-solid fa-video"></i> Calls</span></div>
+      <div class="pt-auth-benefits" aria-label="PrimeTalk features"><span><i class="fa-solid fa-message"></i> Messaging</span><span><i class="fa-solid fa-magnifying-glass"></i> User Search</span><span><i class="fa-solid fa-video"></i> Calls</span></div>
       <button type="button" id="google-login-btn" class="btn btn-google pt-auth-google"><i class="fa-brands fa-google"></i> Continue with Google</button>
       <div class="pt-auth-divider"><span>OR CONTINUE WITH EMAIL</span></div>
       <form id="auth-form" class="pt-auth-form">
@@ -3016,7 +3016,7 @@
           lastTs: Number(item.lastTs || 0),
           unread: Number(item.unread || 0),
           hasDraft: Boolean(item.hasDraft)
-        })).filter(item => item.id && item.name).slice(0, 250);
+        })).filter(item => item.id && item.name && !item.isGroup).slice(0, 250);
         localStorage.setItem(CHAT_LIST_CACHE_PREFIX + uid, JSON.stringify({
           updatedAt: Date.now(),
           entries
@@ -3032,8 +3032,8 @@
         const cache = JSON.parse(raw);
         if (!cache || !Array.isArray(cache.entries) || Date.now() - Number(cache.updatedAt || 0) > 7 * 86400000) return false;
         cache.entries.forEach(item => {
-          if (!item || !item.id || !item.name) return;
-          const isGroup = Boolean(item.isGroup);
+          if (!item || !item.id || !item.name || item.isGroup) return;
+          const isGroup = false;
           const mapKey = `${isGroup ? "grp_" : "dm_"}${item.id}`;
           chatStateMap.set(mapKey, {
             ...item,
@@ -3059,7 +3059,7 @@
         container.innerHTML = `
           <div class="empty-state-box">
             <i class="fa-solid fa-message" style="font-size:1.8rem; color:var(--primary);"></i>
-            <div>No active chats yet. Search users or create a team group.</div>
+            <div>No active chats yet. Search users to start a conversation.</div>
             <button type="button" class="btn btn-sm" onclick="switchNavTab('search')">Find Users</button>
           </div>`;
         return;
