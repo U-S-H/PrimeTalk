@@ -125,18 +125,21 @@ async function openChat(chatId, data) {
   document.querySelector(".app-shell")?.classList.add("chat-open");
   updateDoc(doc(db,"chats",chatId),{["lastRead."+currentUser.uid]:serverTimestamp()}).catch(err=>console.warn("Read receipt update failed:",err));
   const isGroup=!!data.isGroup;
+  let chatPartnerProfile=null;
   let title=data.name || (data.memberNames?.[data.members?.find(uid=>uid!==currentUser.uid)]) || "Private chat";
   let subtitle=isGroup?"Group conversation":"Private conversation";
   if (!isGroup) {
     const otherUid=data.members?.find(uid=>uid!==currentUser.uid);
-    if(otherUid){const p=await getDoc(doc(db,"publicProfiles",otherUid));if(p.exists()){title=p.data().displayName;subtitle="@"+p.data().handle;}}
+    if(otherUid){const p=await getDoc(doc(db,"publicProfiles",otherUid));if(p.exists()){chatPartnerProfile=p.data();profileCache.set(otherUid,chatPartnerProfile);title=p.data().displayName;subtitle="@"+p.data().handle;}}
   }
   if(stopMessages) stopMessages();
   const otherUid = !isGroup ? data.members?.find(uid => uid !== currentUser.uid) : null;
   if(stopChatMeta) stopChatMeta(); if(stopPresence) stopPresence();
   setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName});
-  chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
+  chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><button type="button" class="chat-profile-open" id="chat-profile-open"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span></button><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
   $("#chat-back-btn")?.addEventListener("click",()=>document.querySelector(".app-shell")?.classList.remove("chat-open"));
+  if(otherUid) $("#chat-profile-open")?.addEventListener("click",()=>showProfile(otherUid));
+  if(chatPartnerProfile?.photoURL){const av=$("#chat-profile-open .person-avatar");av.style.backgroundImage="url("+JSON.stringify(chatPartnerProfile.photoURL)+")";av.classList.add("has-photo");av.textContent="";}
   const messagesEl=$("#messages");
   const chatSearch=$("#chat-search-input");
   $("#chat-search-toggle").addEventListener("click",()=>{
@@ -162,6 +165,7 @@ async function openChat(chatId, data) {
       const m=d.data(),el=document.createElement("div");el.className="message"+(m.senderId===currentUser.uid?" mine":"");
       const sender=messageProfiles.get(m.senderId)||{},avatar=document.createElement("span");avatar.className="message-avatar";
       if(sender.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(sender.photoURL)+")";avatar.classList.add("has-photo");}else avatar.textContent=initials(sender.displayName||"P");
+      avatar.title="View profile";avatar.setAttribute("role","button");avatar.tabIndex=0;avatar.addEventListener("click",()=>showProfile(m.senderId));
       const body=document.createElement("div");body.className="message-body";el.dataset.searchText=[m.text||"",m.replyTo?.text||"",m.type||""].join(" ").toLocaleLowerCase();
       if(m.replyTo){const quote=document.createElement("div");quote.className="reply-quote";quote.textContent="↪ "+(m.replyTo.senderName||"Message")+": "+(m.replyTo.text||"Attachment");body.appendChild(quote);}
       if(m.type==="audio"&&m.audioDataUrl){const player=document.createElement("audio");player.controls=true;player.preload="none";player.src=m.audioDataUrl;body.appendChild(player);}
@@ -178,7 +182,14 @@ async function openChat(chatId, data) {
         try{await navigator.clipboard.writeText(value);toast("Message copied.");}
         catch{toast("Clipboard access is unavailable in this browser.");}
       });
-      actions.append(reply,react,copy);body.appendChild(actions);
+      const more=document.createElement("button");more.type="button";more.textContent="More";more.addEventListener("click",()=>showMessageMenu(d.id,m,sender,chatId));
+      actions.append(reply,react,copy,more);body.appendChild(actions);
+      let pressTimer=null,startX=0,startY=0,held=false;
+      el.addEventListener("dblclick",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:"❤️"});}catch(err){toast(err.message);}});
+      el.addEventListener("touchstart",e=>{startX=e.touches[0].clientX;startY=e.touches[0].clientY;held=false;pressTimer=setTimeout(()=>{held=true;showMessageMenu(d.id,m,sender,chatId);},550);},{passive:true});
+      el.addEventListener("touchmove",e=>{if(Math.abs(e.touches[0].clientX-startX)>12||Math.abs(e.touches[0].clientY-startY)>12)clearTimeout(pressTimer);},{passive:true});
+      el.addEventListener("touchend",e=>{clearTimeout(pressTimer);if(held)return;const dx=e.changedTouches[0].clientX-startX;if(dx < -65){window.replyDraft={id:d.id,senderName:sender.displayName||"Member",text:m.text||"Attachment"};const field=$("#message-input");field.placeholder="Replying to "+window.replyDraft.senderName+"…";field.focus();}else if(dx>65){updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:"❤️"}).catch(err=>toast(err.message));}});
+      el.addEventListener("contextmenu",e=>{e.preventDefault();showMessageMenu(d.id,m,sender,chatId);});
       if(m.reactions){const line=document.createElement("div");line.className="message-reactions";Object.values(m.reactions).forEach(emoji=>{const chip=document.createElement("span");chip.textContent=emoji;line.appendChild(chip);});body.appendChild(line);}
       el.append(avatar,body);messagesEl.appendChild(el);
     });
@@ -215,6 +226,14 @@ async function openChat(chatId, data) {
       await updateDoc(doc(db,"chats",chatId),{lastMessage:text.slice(0,120),lastSenderUid:currentUser.uid,updatedAt:serverTimestamp(),["typing."+currentUser.uid]:false});
     }catch(err){toast("Message not sent: "+err.message);input.value=text;}
   });
+}
+function showMessageMenu(messageId,message,sender,chatId) {
+  document.querySelector(".message-context-menu")?.remove();
+  const menu=document.createElement("div");menu.className="message-context-menu";
+  const actions=[["Reply",()=>{window.replyDraft={id:messageId,senderName:sender.displayName||"Member",text:message.text||"Attachment"};$("#message-input").placeholder="Replying to "+window.replyDraft.senderName+"…";$("#message-input").focus();}],["❤️ React",()=>updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:"❤️"})],["😂 React",()=>updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:"😂"})],["Copy",()=>navigator.clipboard.writeText(message.text||"")],["Forward",()=>toast("Forwarding between chats will be added next.")]];
+  if(message.senderId===currentUser.uid)actions.push(["Delete for everyone",async()=>{if(confirm("Delete this message for everyone?"))await deleteDoc(doc(db,"chats",chatId,"messages",messageId));}]);
+  actions.forEach(([label,run])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",async()=>{try{await run();}catch(err){toast(err.message);}menu.remove();});menu.appendChild(b);});
+  document.body.appendChild(menu);const close=e=>{if(!menu.contains(e.target)){menu.remove();document.removeEventListener("pointerdown",close);}};setTimeout(()=>document.addEventListener("pointerdown",close),0);
 }
 async function loadBlockedUsers() {
   const root=$("#blocked-users-list");if(!root)return;root.textContent="Loading…";
