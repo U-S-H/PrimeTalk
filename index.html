@@ -2439,6 +2439,7 @@
     let databaseConnected = false;
     let activeChatRoom = null;
     let isDemoMode = false;
+    let isTextMessageSending = false;
 
     let mediaRecorder = null;
     let audioChunks = [];
@@ -4460,11 +4461,21 @@
       if (text === "/mute") { input.value = ""; handleTypingInput(); muteCurrentChatForHour(); return; }
       if (text === "/help") { input.value = ""; handleTypingInput(); showToast("Commands: /clear, /call, /removepin, /mute, /help"); return; }
 
-      const delivered = await sendMsgPayload({ text, type: "text" });
-      if (!delivered) return;
-      input.value = "";
-      handleTypingInput();
-      cancelReply();
+      // Prevent rapid Enter/button taps from sending the same input twice.
+      if (isTextMessageSending) return;
+      isTextMessageSending = true;
+      try {
+        const delivered = await sendMsgPayload({ text, type: "text" });
+        if (!delivered) return;
+        // Keep text typed while the previous message was awaiting Firebase.
+        if (input && input.value.trim() === text) {
+          input.value = "";
+          handleTypingInput();
+        }
+        cancelReply();
+      } finally {
+        isTextMessageSending = false;
+      }
 
     };
 
