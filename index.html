@@ -4065,10 +4065,10 @@
       const merged = { ...(serverData || {}) };
       const pendingMap = pendingOptimisticMsgs.get(roomId);
       if (pendingMap && pendingMap.size) {
-        const serverTexts = new Set(Object.values(merged).map(m => `${m?.senderUid || ""}|${m?.text || ""}|${m?.type || "text"}`));
         for (const [tempKey, pMsg] of pendingMap.entries()) {
-          const sig = `${pMsg?.senderUid || ""}|${pMsg?.text || ""}|${pMsg?.type || "text"}`;
-          if (serverTexts.has(sig) || (Date.now() - (pMsg?.timestamp || 0) > 45000)) {
+          // Confirm only against this message's reserved Firebase key; another
+          // older message with identical text must not discard a failed send.
+          if (pMsg?._firebaseKey && Object.prototype.hasOwnProperty.call(merged, pMsg._firebaseKey)) {
             pendingMap.delete(tempKey);
           } else {
             merged[tempKey] = pMsg;
@@ -4286,7 +4286,11 @@
         // The current message schema confirms the sender's database write only.
         // Do not display Delivered/Seen until recipient-side receipts are implemented.
         const receiptTicks = isMe
-          ? `<span title="Sent"><i class="fa-solid fa-check" style="color:var(--text-muted); font-size:0.65rem;"></i> Sent</span>`
+          ? (m._failed
+            ? `<span style="color:var(--danger);">Not sent</span> <button type="button" class="btn btn-sm" style="padding:2px 7px; min-height:22px; font-size:0.68rem;" onclick="retryPendingMessage(${jsStringArg(roomId)}, ${jsStringArg(key)})">Retry</button>`
+            : m._pending
+              ? `<span style="color:var(--text-muted);"><i class="fa-solid fa-clock"></i> Sending…</span>`
+              : `<span title="Sent"><i class="fa-solid fa-check" style="color:var(--text-muted); font-size:0.65rem;"></i> Sent</span>`)
           : "";
 
         const el = document.createElement("div");
@@ -4484,20 +4488,18 @@
         return true;
       }
       const tempKey = "pending_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+      // Allocate the server key once. If acknowledgement times out, retries reuse
+      // this exact key so a write that actually reached Firebase is never duplicated.
+      const newMsgRef = push(ref(db, endpoint));
       if (!pendingOptimisticMsgs.has(roomId)) pendingOptimisticMsgs.set(roomId, new Map());
-      pendingOptimisticMsgs.get(roomId).set(tempKey, { ...msgObj, timestamp: Date.now(), _pending: true });
+      pendingOptimisticMsgs.get(roomId).set(tempKey, { ...msgObj, timestamp: Date.now(), _pending: true, _failed: false, _firebaseKey: newMsgRef.key, _isGroup: Boolean(room.isGroup) });
       const existingCached = readCachedMessages(roomId) || {};
       renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, existingCached), room.isGroup, room.name, false);
 
       let sendStage = "message write";
       try {
-        // Do not gate a real-time message write on a separate client-side
-        // membership read. That read can time out on mobile networks even
-        // when the authenticated user's message write is permitted. Firebase
-        // Realtime Database rules remain the authority and validate every write.
-        const newMsgRef = push(ref(db, endpoint));
+        // Firebase rules remain the authority for every message write.
         const clientTs = Date.now();
-        // Wait for Firebase acknowledgement instead of racing a local timeout: a timed-out write may still reach the server and cause duplicate retries.
         await set(newMsgRef, { ...msgObj, timestamp: clientTs, serverTs: serverTimestamp() });
         pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
         const updatedCache = { ...(readCachedMessages(roomId) || {}), [newMsgRef.key]: { ...msgObj, timestamp: clientTs } };
@@ -4509,7 +4511,12 @@
         return true;
       } catch (err) {
         console.error("PrimeTalk message send failed:", err);
-        pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
+        const failedPending = pendingOptimisticMsgs.get(roomId)?.get(tempKey);
+        if (failedPending) {
+          failedPending._pending = false;
+          failedPending._failed = true;
+          failedPending._error = err?.message || err?.code || "Connection timeout";
+        }
         if (activeChatRoom && activeChatRoom.id === room.id && Boolean(activeChatRoom.isGroup) === Boolean(room.isGroup)) {
           renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), room.isGroup, room.name, true);
         }
@@ -4525,6 +4532,37 @@
         return false;
       }
     }
+    window.retryPendingMessage = async function(roomId, tempKey) {
+      const pending = pendingOptimisticMsgs.get(roomId)?.get(tempKey);
+      if (!pending || !pending._firebaseKey || !currentUser?.uid || isDemoMode) return;
+      const room = activeChatRoom ? { ...activeChatRoom } : null;
+      const isGroup = Boolean(pending._isGroup);
+      const endpoint = isGroup ? "group_messages/" + roomId : "direct_messages/" + roomId;
+      pending._failed = false;
+      pending._pending = true;
+      renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), isGroup, room?.name || "Chat", true);
+      try {
+        const payload = { ...pending };
+        delete payload._pending; delete payload._failed; delete payload._error; delete payload._firebaseKey; delete payload._isGroup;
+        await set(ref(db, endpoint + "/" + pending._firebaseKey), { ...payload, serverTs: serverTimestamp() });
+        const firebaseKey = pending._firebaseKey;
+        pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
+        const cache = { ...(readCachedMessages(roomId) || {}), [firebaseKey]: { ...payload } };
+        writeCachedMessages(roomId, cache);
+        if (activeChatRoom && (activeChatRoom.isGroup ? activeChatRoom.id : (currentUser.uid < activeChatRoom.id ? currentUser.uid + "_" + activeChatRoom.id : activeChatRoom.id + "_" + currentUser.uid)) === roomId) {
+          renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), isGroup, room?.name || "Chat", false);
+          const input = document.getElementById("message-input");
+          if (input && input.value.trim() === String(pending.text || "").trim()) { input.value = ""; handleTypingInput(); cancelReply(); }
+        }
+      } catch (error) {
+        pending._pending = false;
+        pending._failed = true;
+        pending._error = error?.message || error?.code || "Connection timeout";
+        if (activeChatRoom) renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), Boolean(activeChatRoom.isGroup), activeChatRoom.name, true);
+        showToast("Message still not confirmed. Tap Retry to safely try again.", "error");
+      }
+    };
+
     window.openThreadDrawer = function(roomId, msgKey, endpoint, senderName, text) {
       activeThreadRoomId = roomId;
       activeThreadMsgKey = msgKey;
