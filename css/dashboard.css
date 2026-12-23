@@ -165,3 +165,15 @@
 @media(max-width:680px){.call-history-panel{right:10px;top:68px;width:calc(100% - 20px)}.call-control{min-width:92px;padding:10px 12px}}
 
 .edited-label{display:inline-block;margin-left:4px;color:var(--muted,#8993a8);font-size:.68rem;font-style:italic}
+
+/* Full-screen native-style call surface and explicit remote audio */
+.call-overlay{z-index:9999;padding:0;background:rgba(3,8,18,.97);backdrop-filter:blur(18px)}
+.call-card{width:min(520px,100%);min-height:min(650px,100dvh);display:flex;flex-direction:column;justify-content:center;border-radius:0;border:0;background:radial-gradient(circle at 50% 20%,#1b4166,#0b1425 68%);padding:clamp(22px,5vw,42px)}
+.call-avatar{width:124px;height:124px}
+.call-videos #remote-video.audio-only{display:none}
+.call-videos #remote-video:not(.audio-only){display:block;width:100%;height:min(42dvh,360px);border-radius:18px;background:#030812}
+.call-videos #local-video{z-index:2}
+#remote-audio{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.call-actions{gap:12px;align-items:center}
+.call-answer,.call-end,.call-control{min-height:54px;border-radius:30px;padding:13px 24px;font-size:14px}
+@media(max-width:680px){.call-overlay{position:fixed;inset:0;min-height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}.call-card{width:100%;height:100%;min-height:100dvh;justify-content:center;padding:28px 22px;border-radius:0}.call-videos{width:100%;min-height:0;margin:20px 0}.call-videos #remote-video:not(.audio-only){height:42dvh}.call-avatar{width:116px;height:116px}.call-actions{margin-top:18px;gap:10px}.call-answer,.call-end,.call-control{min-width:104px}}
