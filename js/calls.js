@@ -1,0 +1,151 @@
+import {
+  collection, collectionGroup, doc, addDoc, setDoc, updateDoc, onSnapshot,
+  query, where, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+let dbRef, uid, activeChat = null, pc = null, localStream = null, remoteStream = null;
+let stopCall = null, stopRemoteCandidates = null, stopLocalCandidates = null, stopIncoming = null;
+let currentCallRef = null, currentCallId = null, callKind = "audio";
+
+const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+const byId = id => document.getElementById(id);
+
+function ensureCallUi() {
+  if (byId("call-overlay")) return;
+  const overlay = document.createElement("section");
+  overlay.id = "call-overlay";
+  overlay.className = "call-overlay hidden";
+  overlay.innerHTML = `
+    <div class="call-card">
+      <div class="call-glow">✦</div>
+      <p class="call-kicker" id="call-state">PRIMETALK CALL</p>
+      <h2 id="call-person">Connecting…</h2>
+      <p id="call-detail" class="call-detail">Secure peer-to-peer connection</p>
+      <div class="call-videos"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay muted playsinline></video></div>
+      <div class="call-actions"><button id="answer-call" class="call-answer hidden">Answer</button><button id="end-call" class="call-end">End call</button></div>
+    </div>`;
+  document.body.appendChild(overlay);
+  byId("end-call").addEventListener("click", () => finishCall(true));
+  byId("answer-call").addEventListener("click", answerIncoming);
+}
+
+function showOverlay(name, state, incoming = false) {
+  ensureCallUi();
+  byId("call-overlay").classList.remove("hidden");
+  byId("call-person").textContent = name || "PrimeTalk member";
+  byId("call-state").textContent = state;
+  byId("call-detail").textContent = incoming ? "Incoming call — answer when you're ready." : "Peer-to-peer connection · Internet access required";
+  byId("answer-call").classList.toggle("hidden", !incoming);
+  byId("end-call").textContent = incoming ? "Decline" : "End call";
+}
+function hideOverlay() { byId("call-overlay")?.classList.add("hidden"); }
+function stopListeners() {
+  stopCall?.(); stopRemoteCandidates?.(); stopLocalCandidates?.();
+  stopCall = stopRemoteCandidates = stopLocalCandidates = null;
+}
+async function getMedia(kind) {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera/microphone needs HTTPS and browser permission.");
+  return navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+}
+function setupPeer() {
+  pc = new RTCPeerConnection(rtcConfig);
+  remoteStream = new MediaStream();
+  byId("remote-video").srcObject = remoteStream;
+  pc.ontrack = event => event.streams[0].getTracks().forEach(track => remoteStream.addTrack(track));
+  pc.onconnectionstatechange = () => {
+    if (pc && ["failed", "disconnected"].includes(pc.connectionState)) byId("call-detail").textContent = "Connection interrupted. You can end this call and try again.";
+    if (pc && pc.connectionState === "connected") byId("call-detail").textContent = "Connected";
+  };
+}
+async function addLocalTracks(kind) {
+  localStream = await getMedia(kind);
+  byId("local-video").srcObject = localStream;
+  byId("local-video").classList.toggle("audio-only", kind !== "video");
+  localStream.getTracks().forEach(track => pc.addTrack(track, localStream));
+}
+async function startCall(kind) {
+  if (!activeChat?.chatId) return alert("Open a conversation first.");
+  if (activeChat.isGroup) return alert("Group calls are coming in a later update. Please use a private chat.");
+  try {
+    callKind = kind;
+    const otherUid = activeChat.otherUid;
+    if (!otherUid) throw new Error("Could not identify the other participant.");
+    showOverlay(activeChat.name, kind === "video" ? "VIDEO CALL · RINGING" : "VOICE CALL · RINGING");
+    setupPeer(); await addLocalTracks(kind);
+    const callRef = doc(collection(dbRef, "chats", activeChat.chatId, "calls"));
+    currentCallRef = callRef; currentCallId = callRef.id;
+    const callerCandidates = collection(callRef, "callerCandidates");
+    const calleeCandidates = collection(callRef, "calleeCandidates");
+    pc.onicecandidate = e => { if (e.candidate) addDoc(callerCandidates, e.candidate.toJSON()); };
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await setDoc(callRef, {
+      chatId: activeChat.chatId, callerUid: uid, calleeUid: otherUid,
+      callerName: activeChat.myName || "PrimeTalk member", kind,
+      offer: { type: offer.type, sdp: offer.sdp }, status: "ringing",
+      createdAt: serverTimestamp()
+    });
+    stopCall = onSnapshot(callRef, async snap => {
+      const data = snap.data();
+      if (!data) return;
+      if (data.answer && !pc.currentRemoteDescription) {
+        await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        byId("call-state").textContent = kind.toUpperCase() + " CALL · CONNECTING";
+      }
+      if (data.status === "ended") finishCall(false);
+    });
+    stopRemoteCandidates = onSnapshot(calleeCandidates, snap => snap.docChanges().forEach(change => {
+      if (change.type === "added" && pc?.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(change.doc.data())).catch(()=>{});
+    }));
+  } catch (err) { alert(err.message); await finishCall(true); }
+}
+async function answerIncoming() {
+  if (!currentCallRef || !pc) return;
+  try {
+    await addLocalTracks(callKind);
+    const callSnap = await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js").then(m => m.getDoc(currentCallRef));
+    const data = callSnap.data();
+    await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+    const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+    await updateDoc(currentCallRef, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" });
+    byId("call-state").textContent = callKind.toUpperCase() + " CALL · CONNECTING";
+    byId("answer-call").classList.add("hidden"); byId("end-call").textContent = "End call";
+    const candidates = collection(currentCallRef, "calleeCandidates");
+    pc.onicecandidate = e => { if (e.candidate) addDoc(candidates, e.candidate.toJSON()); };
+    stopRemoteCandidates = onSnapshot(collection(currentCallRef, "callerCandidates"), snap => snap.docChanges().forEach(change => {
+      if (change.type === "added") pc.addIceCandidate(new RTCIceCandidate(change.doc.data())).catch(()=>{});
+    }));
+  } catch (err) { alert(err.message); await finishCall(true); }
+}
+async function finishCall(notify) {
+  const ref = currentCallRef;
+  stopListeners();
+  try { if (notify && ref) await updateDoc(ref, { status: "ended", endedAt: serverTimestamp() }); } catch {}
+  localStream?.getTracks().forEach(t => t.stop()); localStream = null;
+  pc?.close(); pc = null; remoteStream = null;
+  if (byId("remote-video")) byId("remote-video").srcObject = null;
+  if (byId("local-video")) byId("local-video").srcObject = null;
+  currentCallRef = null; currentCallId = null; hideOverlay();
+}
+export function initCallFeatures(db, user) {
+  dbRef = db; uid = user.uid; ensureCallUi();
+  document.addEventListener("click", event => {
+    const button = event.target.closest("[data-call-kind]");
+    if (button) startCall(button.dataset.callKind);
+  });
+  const incoming = query(collectionGroup(db, "calls"), where("calleeUid", "==", uid), where("status", "==", "ringing"));
+  stopIncoming = onSnapshot(incoming, snap => {
+    if (currentCallRef || !snap.docs.length) return;
+    const callDoc = snap.docs[0], data = callDoc.data();
+    const path = callDoc.ref.path.split("/");
+    if (path.length < 4) return;
+    currentCallRef = callDoc.ref; currentCallId = callDoc.id; callKind = data.kind || "audio";
+    setupPeer();
+    showOverlay(data.callerName || "PrimeTalk member", "INCOMING " + callKind.toUpperCase() + " CALL", true);
+    stopCall = onSnapshot(callDoc.ref, s => { if (!s.exists() || s.data().status === "ended") finishCall(false); });
+    stopLocalCandidates = onSnapshot(collection(callDoc.ref, "callerCandidates"), s => s.docChanges().forEach(change => {
+      if (change.type === "added" && pc?.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(change.doc.data())).catch(()=>{});
+    }));
+  }, err => console.warn("Incoming call listener:", err));
+}
+export function setActiveCallChat(chat) { activeChat = chat; }
