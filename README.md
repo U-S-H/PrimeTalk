@@ -17,7 +17,7 @@ PrimeTalk is a responsive, dark-blue social messaging web app built with vanilla
 - Unread chat badges and per-user read markers for newly sent messages
 - Responsive desktop and mobile dashboard
 
-Voice/video calling is an early implementation: group calls, TURN relay configuration, media uploads, push notifications, profile editing, moderation tools, Firebase Cloud Messaging push notifications and production hardening are not implemented yet.
+Voice/video calling currently supports one-to-one calls with incoming-call UI, best-effort in-page ringtone, mute/camera controls and per-conversation call history. Group calls, TURN relay configuration and automatic server-triggered push alerts remain future work. Chat includes message search, swipe reply/reaction gestures, long-press actions, forwarding, copy, reactions and profile shortcuts. Media is currently stored as compressed data URLs in Firestore, not Firebase Storage.
 
 ## Firebase setup
 
@@ -26,7 +26,8 @@ Voice/video calling is an early implementation: group calls, TURN relay configur
 3. Create a **Cloud Firestore** database.
 4. Open **Firestore Database → Rules** and publish the contents of `firestore.rules`.
 5. The app writes a simple presence record to Firestore; publish the updated `firestore.rules` after every rules change.
-6. Keep the Firebase web config in `js/firebase.js`. Firebase web API keys identify the project; they are not admin credentials. Restrict the key in Google Cloud where practical, and never put service-account keys or private credentials in this repository.
+6. Deploy the composite index in `firestore.indexes.json` from Firebase Console or with `firebase deploy --only firestore:indexes` so incoming-call lookup works.
+7. Keep the Firebase web config in `js/firebase.js`. Firebase web API keys identify the project; they are not admin credentials. Restrict the key in Google Cloud where practical, and never put service-account keys or private credentials in this repository.
 
 The app uses Firestore collections:
 - `users/{uid}` — private account profile
