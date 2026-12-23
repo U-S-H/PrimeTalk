@@ -2114,72 +2114,7 @@
       }
     }
 
-    const demoStore = {
-      users: {
-        demo_user: {
-          uid: "demo_user",
-          email: "demo@primetalk.app",
-          name: "Member",
-          username: "member_live",
-          accountType: "business",
-          avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80",
-          bio: "PrimeTalk Enterprise Live Member",
-          isVip: true,
-          vipLevel: 2,
-          vipFrame: "frame-diamond",
-          vipExpiresAt: Date.now() + 86400000 * 30,
-          role: "admin",
-          isProfileComplete: true
-        },
-        u_omar: {
-          uid: "u_omar",
-          name: "Omar Farooq",
-          username: "omar_arch",
-          avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
-          isVip: true,
-          vipLevel: 1,
-          vipFrame: "frame-gold"
-        }
-      },
-      groups: {
-        grp_release: {
-          id: "grp_release",
-          name: "Enterprise Release v6.3",
-          announcement: "All modules active • Share updates inside Topic Threads."
-        }
-      },
-      messages: {
-        demo_user_u_omar: {
-          m1: {
-            senderUid: "u_omar",
-            senderName: "Omar Farooq",
-            text: "Welcome to PrimeTalk v6.3! Check https://u-s-h.github.io/PrimeTalk/ and try Topic Threads.",
-            type: "text",
-            timestamp: Date.now() - 320000,
-            reactions: { r1: "🚀", r2: "👍" },
-            threads: {
-              t1: { senderName: "Member", text: "Thread drawer & PIN controls both working!", timestamp: Date.now() - 250000 }
-            }
-          }
-        },
-        grp_release: {
-          g1: {
-            senderUid: "u_omar",
-            senderName: "Omar Farooq",
-            text: "Team room ready for live messages, polls, tasks & calls.",
-            type: "text",
-            timestamp: Date.now() - 180000,
-            reactions: { r4: "✅", r5: "🔥" }
-          }
-        }
-      },
-      scheduled: storedScheduled,
-      spamEnabled: storedSpamEnabled,
-      spamKeywords: storedSpamWords,
-      auditLogs: [
-        { action: "SYSTEM_INIT", target: "PrimeTalk v6.3", adminName: "Governance", timestamp: Date.now() - 3600000 }
-      ]
-    };
+    const demoStore = {};
 
     function escapeHTML(str) {
       return String(str || "").replace(/[&<>'"]/g, t => ({
