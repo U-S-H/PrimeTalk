@@ -2318,29 +2318,6 @@
       });
     }
 
-    window.toggleAppTheme = function() {
-      const root = document.documentElement;
-      const icon = document.getElementById("theme-icon");
-      if (root.getAttribute("data-theme") === "light") {
-        root.removeAttribute("data-theme");
-        localStorage.setItem("prime_theme", "dark");
-        if (icon) icon.className = "fa-solid fa-moon";
-      } else {
-        root.setAttribute("data-theme", "light");
-        localStorage.setItem("prime_theme", "light");
-        if (icon) icon.className = "fa-solid fa-sun";
-      }
-    };
-
-    function restoreAppearanceSettings() {
-      if (localStorage.getItem("prime_theme") === "light") {
-        document.documentElement.setAttribute("data-theme", "light");
-        const icon = document.getElementById("theme-icon");
-        if (icon) icon.className = "fa-solid fa-sun";
-      }
-      updatePinIndicatorUI();
-    }
-
     window.switchNavTab = function(tabName) {
       document.querySelectorAll(".pane-content").forEach(el => el.classList.add("hidden"));
       document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
