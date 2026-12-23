@@ -215,7 +215,7 @@ async function createGroup() {
   }catch(err){feedback.textContent=err.message;feedback.classList.add("error");}
 }
 
-$("#logout-btn").addEventListener("click",()=>signOut(auth).then(()=>window.location.href="./").catch(e=>toast(e.message)));
+$("#logout-btn").addEventListener("click",async()=>{try{await setDoc(doc(db,"presence",currentUser.uid),{uid:currentUser.uid,state:"offline",lastSeen:serverTimestamp()},{merge:true});await signOut(auth);window.location.href="./";}catch(e){toast(e.message);}});
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 $("#find-friend-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
 $("#welcome-add-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
