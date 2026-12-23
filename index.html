@@ -2708,40 +2708,26 @@
         return;
       }
       entries.sort((a, b) => {
-        if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+
         return (b.lastTs || 0) - (a.lastTs || 0);
       });
 
       container.innerHTML = entries.map(item => {
         const badgeHtml = item.unread > 0 ? `<span class="unread-badge">${item.unread}</span>` : "";
-        const pinIcon = item.isPinned ? '<i class="fa-solid fa-thumbtack" style="color:var(--primary); font-size:0.74rem; margin-left:5px;"></i>' : "";
+
         const draftPrefix = item.hasDraft ? '<span class="draft-tag">[Draft]</span>' : "";
-        if (item.isGroup) {
-          const gAvatar = item.avatar ? `${safeAvatarHtml(item.avatar, item.name)}` : '<i class="fa-solid fa-users"></i>';
-          return `
-            <div class="chat-item" role="button" tabindex="0" onclick="openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, true)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, true)}">
-              <div class="avatar-container"><div class="avatar" style="background:#3b82f6;">${gAvatar}</div></div>
-              <div style="flex:1; min-width:0;">
-                <div style="font-size:0.94rem; font-weight:600;">${escapeHTML(item.name)} <span style="font-size:0.7rem; color:var(--primary);">(Group)</span>${pinIcon}</div>
-                <div class="chat-preview-row">
-                  <span class="chat-last-msg">${draftPrefix}${escapeHTML(item.lastText || "Secure Team Room")}</span>
-                  ${badgeHtml}
-                </div>
-              </div>
-            </div>`;
-        }
         const fAvatar = safeAvatarHtml(item.avatar, item.name);
         const onlineClass = item.isOnline === null || item.isOnline === undefined ? "presence-unknown" : (item.isOnline ? "" : "offline-dot");
         return `
           <div class="chat-item" role="button" tabindex="0" onclick="openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, false)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, false)}">
-            <div class="avatar-container ${safeVipFrame(item.vipFrame)}">
+            <div class="avatar-container">
               <div class="avatar" style="background:#25d366;">
                 ${fAvatar}
                 <div id="chat-dot-${item.id}" class="online-dot ${onlineClass}"></div>
               </div>
             </div>
             <div style="flex:1; min-width:0;">
-              <div style="font-size:0.94rem; font-weight:600;">${escapeHTML(item.name)}${item.badgesHtml || ""}${pinIcon}</div>
+              <div style="font-size:0.94rem; font-weight:600;">${escapeHTML(item.name)}</div>
               <div class="chat-preview-row">
                 <span class="chat-last-msg">${draftPrefix}${escapeHTML(item.lastText || "@" + item.username + " • Secure Chat")}</span>
                 ${badgeHtml}
