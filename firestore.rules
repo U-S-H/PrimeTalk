@@ -125,7 +125,12 @@ service cloud.firestore {
           || (request.resource.data.type == 'image'
             && request.resource.data.imageDataUrl is string
             && request.resource.data.imageDataUrl.size() <= 450000));
-        allow update, delete: if false;
+        allow update: if isChatMember(chatId) && directChatAllowed(get(/databases/$(database)/documents/chats/$(chatId)).data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          && request.resource.data.reactions is map
+          && request.resource.data.reactions.keys().hasOnly(get(/databases/$(database)/documents/chats/$(chatId)).data.members)
+          && request.resource.data.reactions[request.auth.uid] in ['❤️','😂','👍','😮','😢','🔥'];
+        allow delete: if isChatMember(chatId) && resource.data.senderId == request.auth.uid;
       }
     }
   }
