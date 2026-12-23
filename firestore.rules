@@ -26,6 +26,13 @@ service cloud.firestore {
       }
     }
 
+    match /presence/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isSelf(uid) && request.resource.data.uid == uid
+        && request.resource.data.state in ['online', 'offline'];
+      allow delete: if false;
+    }
+
     match /publicProfiles/{uid} {
       allow read: if signedIn();
       allow create, update: if isSelf(uid) && request.resource.data.uid == uid
@@ -92,10 +99,13 @@ service cloud.firestore {
         allow read: if isChatMember(chatId);
         allow create: if isChatMember(chatId)
           && request.resource.data.senderId == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 4000
-          && request.resource.data.type == 'text';
+          && ((request.resource.data.type == 'text'
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0
+            && request.resource.data.text.size() <= 4000)
+          || (request.resource.data.type == 'audio'
+            && request.resource.data.audioDataUrl is string
+            && request.resource.data.audioDataUrl.size() <= 600000));
         allow update, delete: if false;
       }
     }
