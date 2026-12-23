@@ -3870,29 +3870,37 @@
           wrapperEl.className = `avatar-container ${safeVipFrame(targetData.vipFrame)}`;
         };
         paintHeaderAvatar(cachedContact);
-        try {
-          const targetSnap = await primeTalkDbRead(get(ref(db, `user_directory/${id}`)), "Friend profile lookup", 2500);
-          // Do not read another user's private users/{uid} record. Reuse the
-          // accepted-contact cache while their public directory thumbnail syncs.
-          const directoryData = targetSnap.exists() ? (targetSnap.val() || {}) : {};
-          const targetData = {
-            ...cachedContact,
-            ...directoryData,
-            avatar: directoryData.avatar || cachedContact.avatar || ""
-          };
-          paintHeaderAvatar(targetData);
-          activeChatUnsubscribers.push(onValue(ref(db, `status/${id}`), sSnap => {
-            const st = sSnap.val();
-            const statusEl = document.getElementById("active-chat-status");
-            if (!statusEl) return;
-            if (st && st.state === "online") {
+        // Presence is a core realtime signal: subscribe immediately and independently
+        // of optional profile-directory hydration so a slow/missing profile cannot
+        // suppress the online indicator.
+        activeChatUnsubscribers.push(onValue(ref(db, `status/${id}`), sSnap => {
+          if (openToken !== activeChatOpenToken) return;
+          const st = sSnap.val();
+          const online = Boolean(st && st.state === "online");
+          const statusEl = document.getElementById("active-chat-status");
+          const activeDot = document.getElementById("active-dot");
+          if (statusEl) {
+            if (online) {
               statusEl.innerHTML = '<span style="color:var(--accent-badge); font-weight:600;">● Online</span>';
             } else {
               const tStr = st?.lastChanged ? new Date(st.lastChanged).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "recently";
               statusEl.innerText = `Last seen ${tStr}`;
             }
-          }));
-        } catch (e) {}
+          }
+          if (activeDot) activeDot.classList.toggle("offline-dot", !online);
+        }, error => console.warn("PrimeTalk active-chat presence listener failed:", error)));
+        // Profile metadata is optional and must never block presence or message sync.
+        primeTalkDbRead(get(ref(db, `user_directory/${id}`)), "Friend profile lookup", 2500)
+          .then(targetSnap => {
+            if (openToken !== activeChatOpenToken) return;
+            const directoryData = targetSnap.exists() ? (targetSnap.val() || {}) : {};
+            paintHeaderAvatar({
+              ...cachedContact,
+              ...directoryData,
+              avatar: directoryData.avatar || cachedContact.avatar || ""
+            });
+          })
+          .catch(error => console.warn("PrimeTalk friend profile lookup skipped:", error));
       }
 
       document.getElementById("chat-screen-pane")?.classList.remove("hidden");
