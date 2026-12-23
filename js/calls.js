@@ -6,6 +6,7 @@ import {
 let dbRef, uid, activeChat = null, pc = null, localStream = null, remoteStream = null;
 let stopCall = null, stopRemoteCandidates = null, stopLocalCandidates = null, stopIncoming = null;
 let currentCallRef = null, currentCallId = null, callKind = "audio";
+let pendingIce = [];
 
 const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
 const byId = id => document.getElementById(id);
@@ -46,6 +47,15 @@ function stopListeners() {
 async function getMedia(kind) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera/microphone needs HTTPS and browser permission.");
   return navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+}
+async function addRemoteCandidate(candidate) {
+  if (!pc) return;
+  if (!pc.remoteDescription) { pendingIce.push(candidate); return; }
+  try { await pc.addIceCandidate(new RTCIceCandidate(candidate)); } catch (err) { console.warn("ICE candidate:", err); }
+}
+async function flushRemoteCandidates() {
+  const queued = pendingIce.splice(0);
+  for (const candidate of queued) await addRemoteCandidate(candidate);
 }
 function setupPeer() {
   pc = new RTCPeerConnection(rtcConfig);
@@ -90,12 +100,13 @@ async function startCall(kind) {
       if (!data) return;
       if (data.answer && !pc.currentRemoteDescription) {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        await flushRemoteCandidates();
         byId("call-state").textContent = kind.toUpperCase() + " CALL · CONNECTING";
       }
       if (data.status === "ended") finishCall(false);
     });
     stopRemoteCandidates = onSnapshot(calleeCandidates, snap => snap.docChanges().forEach(change => {
-      if (change.type === "added" && pc?.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(change.doc.data())).catch(()=>{});
+      if (change.type === "added") addRemoteCandidate(change.doc.data());
     }));
   } catch (err) { alert(err.message); await finishCall(true); }
 }
@@ -106,6 +117,7 @@ async function answerIncoming() {
     const callSnap = await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js").then(m => m.getDoc(currentCallRef));
     const data = callSnap.data();
     await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
+    await flushRemoteCandidates();
     const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
     await updateDoc(currentCallRef, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" });
     byId("call-state").textContent = callKind.toUpperCase() + " CALL · CONNECTING";
@@ -113,7 +125,7 @@ async function answerIncoming() {
     const candidates = collection(currentCallRef, "calleeCandidates");
     pc.onicecandidate = e => { if (e.candidate) addDoc(candidates, e.candidate.toJSON()); };
     stopRemoteCandidates = onSnapshot(collection(currentCallRef, "callerCandidates"), snap => snap.docChanges().forEach(change => {
-      if (change.type === "added") pc.addIceCandidate(new RTCIceCandidate(change.doc.data())).catch(()=>{});
+      if (change.type === "added") addRemoteCandidate(change.doc.data());
     }));
   } catch (err) { alert(err.message); await finishCall(true); }
 }
@@ -121,6 +133,7 @@ async function finishCall(notify) {
   const ref = currentCallRef;
   stopListeners();
   try { if (notify && ref) await updateDoc(ref, { status: "ended", endedAt: serverTimestamp() }); } catch {}
+  pendingIce = [];
   localStream?.getTracks().forEach(t => t.stop()); localStream = null;
   pc?.close(); pc = null; remoteStream = null;
   if (byId("remote-video")) byId("remote-video").srcObject = null;
