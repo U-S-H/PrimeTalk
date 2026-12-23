@@ -2326,8 +2326,6 @@
             if (currentUserProfile.bio) document.getElementById("user-bio-input").value = currentUserProfile.bio;
 
             if (currentUser.email === "nazimkhan01123@gmail.com" || currentUserProfile.role === "admin") {
-              document.getElementById("nav-admin-btn")?.classList.remove("hidden");
-              loadAdminDashboardData();
             }
 
             loadChatsAndGroups();
@@ -3035,7 +3033,6 @@
       }
 
       document.getElementById("chat-screen-pane")?.classList.remove("hidden");
-      closeThreadDrawer();
 
       let headerTouchX = 0;
       const chatHeaderEl = document.querySelector("#chat-screen-pane .chat-screen-header");
@@ -3056,7 +3053,7 @@
         };
       }
 
-      const msgEndpoint = isGroup ? `group_messages/${roomId}` : `direct_messages/${roomId}`;
+      const msgEndpoint = `direct_messages/${roomId}`;
 
       if (isDemoMode) {
         const roomMsgs = demoStore.messages[roomId] || {};
@@ -3092,7 +3089,6 @@
         const fallbackCache = readCachedMessages(roomId);
         if (fallbackCache && Object.keys(fallbackCache).length) {
           renderMessagesCollection(roomId, msgEndpoint, mergeRoomMessagesWithPending(roomId, fallbackCache), isGroup, name, true);
-          showToast("Live sync paused; showing cached messages.", "warn");
         } else {
           const box = document.getElementById("messages-container");
           if (box) box.innerHTML = '<div class="empty-state-box">Could not load messages: '+ escapeHTML(error?.message || error?.code || "Database permission or connection error") +' <button type="button" class="btn btn-sm" onclick="openActiveChat(' + jsStringArg(id) + ',' + jsStringArg(name) + ',' + (isGroup ? "true" : "false") + ')">Retry</button></div>';
