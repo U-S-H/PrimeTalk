@@ -48,3 +48,13 @@ In the repository, open **Settings → Pages**, choose **Deploy from a branch**,
 ## Important
 
 This is an early MVP, not a production-ready messenger. Review Firestore rules and abuse prevention before inviting public users. Browser-local storage is not a reliable shared media backend. Voice/video calling uses Firestore for signaling and public STUN servers for initial connectivity. Some networks require a TURN relay; configure a trusted TURN service for more reliable real-world calling. Calls need HTTPS (GitHub Pages provides it) and microphone/camera permissions. Re-publish `firestore.rules` after updates so call signaling is allowed.
+
+
+## Browser push notifications (setup required)
+
+1. In Firebase Console open **Project settings → Cloud Messaging → Web Push certificates** and generate/copy the public VAPID key.
+2. Paste that public key into `VAPID_PUBLIC_KEY` in `js/notifications.js`.
+3. Publish the latest `firestore.rules` so each signed-in user can save their own FCM device token under `users/{uid}/fcmTokens/{tokenId}`.
+4. Deploy over HTTPS, sign in, and select **Enable alerts**. The browser will ask for notification permission.
+
+The repository includes browser token registration and a service-worker receive handler. Automatic alerts when another user sends a message still require a trusted server-side sender, such as a Firebase Cloud Function using the Firebase Admin SDK. Never put service-account credentials in browser code or this repository.
