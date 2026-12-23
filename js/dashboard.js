@@ -102,6 +102,8 @@ function watchRequests() {
 }
 async function openDirectChat(otherUid, otherName, otherPhoto) {
   if (otherUid === currentUser.uid) return;
+  if((await getDoc(doc(db,"users",currentUser.uid,"blocked",otherUid))).exists()) { toast("You blocked this user. Unblock them first."); return; }
+  if((await getDoc(doc(db,"users",otherUid,"blocked",currentUser.uid))).exists()) { toast("This user is unavailable."); return; }
   const members = [currentUser.uid,otherUid].sort();
   const chatId = members.join("_");
   const ref = doc(db,"chats",chatId);
@@ -206,6 +208,7 @@ async function sendRequestToProfile(target) {
   const feedback=$("#friend-feedback"); feedback.classList.remove("error");
   try{
     if(target.uid===currentUser.uid) throw new Error("You cannot add yourself.");
+    if((await getDoc(doc(db,"users",currentUser.uid,"blocked",target.uid))).exists()) throw new Error("Unblock this user before sending a request.");
     if((await getDoc(doc(db,"users",currentUser.uid,"friends",target.uid))).exists()) throw new Error("You are already friends.");
     const requestId=currentUser.uid+"_"+target.uid, reverseId=target.uid+"_"+currentUser.uid;
     const reverse=await getDoc(doc(db,"friendRequests",reverseId));
