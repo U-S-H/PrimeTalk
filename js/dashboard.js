@@ -11,7 +11,7 @@ import { initCallFeatures, setActiveCallChat } from "./calls.js";
 const $ = (s) => document.querySelector(s);
 const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
 let currentUser = null, myProfile = null, activeView = "chats", activeChatId = null;
-let stopList = null, stopMessages = null, toastTimer = null, chatCache = [];
+let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [];
 
 function toast(message) {
   toastEl.textContent = message; toastEl.classList.add("show");
@@ -115,28 +115,49 @@ async function openChat(chatId, data) {
   }
   if(stopMessages) stopMessages();
   const otherUid = !isGroup ? data.members?.find(uid => uid !== currentUser.uid) : null;
+  if(stopChatMeta) stopChatMeta(); if(stopPresence) stopPresence();
   setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName});
-  chatPanel.innerHTML='<div class="chat-head"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small>'+safeText(subtitle)+'</small></span><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="submit">Send ➤</button></form>';
+  chatPanel.innerHTML='<div class="chat-head"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
   const messagesEl=$("#messages");
+  if(otherUid) stopPresence=onSnapshot(doc(db,"presence",otherUid),snap=>{const p=snap.data(),el=$("#chat-presence");if(el)el.textContent=p?.state==="online"?"● Online":p?.lastSeen?.toDate?"Last seen "+p.lastSeen.toDate().toLocaleString():"Offline";});
   const q=query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","asc"),limit(100));
   stopMessages=onSnapshot(q,snap=>{
     messagesEl.innerHTML="";
     snap.docs.forEach(d=>{
       const m=d.data(), el=document.createElement("div");
       el.className="message"+(m.senderId===currentUser.uid?" mine":"");
-      el.textContent=m.text || "";
+      if(m.type==="audio" && m.audioDataUrl){const player=document.createElement("audio");player.controls=true;player.preload="none";player.src=m.audioDataUrl;el.appendChild(player);}else el.textContent=m.text || "";
       const time=document.createElement("small");
       time.textContent=m.createdAt?.toDate ? m.createdAt.toDate().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "sending";
       el.appendChild(time); messagesEl.appendChild(el);
     });
     messagesEl.scrollTop=messagesEl.scrollHeight;
   },err=>toast("Message listener: "+err.message));
+  const input=$("#message-input");
+  input.addEventListener("input",()=>{updateDoc(doc(db,"chats",chatId),{["typing."+currentUser.uid]:true}).catch(()=>{});clearTimeout(typingTimer);typingTimer=setTimeout(()=>updateDoc(doc(db,"chats",chatId),{["typing."+currentUser.uid]:false}).catch(()=>{}),1400);});
+  const recordBtn=$("#record-btn");
+  recordBtn.addEventListener("click",async()=>{
+    if(recorder?.state==="recording"){recorder.stop();recordBtn.textContent="🎙";return;}
+    try{
+      if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)throw new Error("Voice recording is not supported in this browser.");
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});audioChunks=[];recorder=new MediaRecorder(stream);
+      recorder.ondataavailable=e=>{if(e.data.size)audioChunks.push(e.data);};
+      recorder.onstop=async()=>{stream.getTracks().forEach(t=>t.stop());try{
+        const blob=new Blob(audioChunks,{type:recorder.mimeType||"audio/webm"});if(blob.size>450000)throw new Error("Voice clip is too large. Please record a shorter message.");
+        const dataUrl=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(blob);});
+        await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,type:"audio",audioDataUrl:dataUrl,createdAt:serverTimestamp()});
+        await updateDoc(doc(db,"chats",chatId),{lastMessage:"🎙 Voice message",updatedAt:serverTimestamp()});toast("Voice message sent!");
+      }catch(err){toast(err.message);}};
+      recorder.start();recordBtn.textContent="■";toast("Recording… tap ■ to send.");
+    }catch(err){toast(err.message);}
+  });
+  stopChatMeta=onSnapshot(doc(db,"chats",chatId),snap=>{const typing=snap.data()?.typing||{},active=Object.entries(typing).some(([id,on])=>id!==currentUser.uid&&on);const indicator=$("#typing-indicator");if(indicator)indicator.textContent=active?"Typing…":"";});
   $("#message-form").addEventListener("submit",async e=>{
     e.preventDefault(); const input=$("#message-input"), text=input.value.trim(); if(!text)return;
     input.value=""; input.focus();
     try{
       await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,text,type:"text",createdAt:serverTimestamp()});
-      await updateDoc(doc(db,"chats",chatId),{lastMessage:text.slice(0,120),updatedAt:serverTimestamp()});
+      await updateDoc(doc(db,"chats",chatId),{lastMessage:text.slice(0,120),updatedAt:serverTimestamp(),["typing."+currentUser.uid]:false});
     }catch(err){toast("Message not sent: "+err.message);input.value=text;}
   });
 }
@@ -222,6 +243,8 @@ onAuthStateChanged(auth,async user=>{
     $("#my-name").textContent=myProfile.displayName||"PrimeTalk member";
     $("#my-handle").textContent="@"+myProfile.handle;
     $("#my-avatar").textContent=initials(myProfile.displayName);
+    await setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true});
+    window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
     initCallFeatures(db,user);
     showView("chats");
   }catch(err){showEmpty("Setup error: "+err.message+" — check Firestore rules.");}
