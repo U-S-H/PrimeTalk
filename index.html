@@ -5187,6 +5187,13 @@
 
     window.__ptUserSearchToken = 0;
     const friendStatusCache = new Map();
+    // Keep presence subscriptions only for users currently shown in search results.
+    let searchPresenceUnsubscribers = [];
+    function clearSearchPresenceListeners() {
+      searchPresenceUnsubscribers.splice(0).forEach(unsubscribe => {
+        try { unsubscribe(); } catch (error) {}
+      });
+    }
 
     let slimDirectoryCache = null;
     let slimDirectoryPromise = null;
@@ -5224,9 +5231,7 @@
       const usersRef = collection(firestore, "user_directory");
       const queries = [
         firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
-        firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
-        firestoreQuery(usersRef, orderBy("username"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
-        firestoreQuery(usersRef, orderBy("name"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25))
+        firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25))
       ];
       const firestoreResults = await Promise.allSettled(
         queries.map(q => searchWithTimeout(getDocs(q), 4500, "Firestore user search"))
@@ -5311,10 +5316,18 @@
       if (!container) return;
       const token = ++window.__ptUserSearchToken;
       if (!q) {
+        clearSearchPresenceListeners();
         container.innerHTML = '<div class="empty-state-box">Type a name or username to find people.</div>';
         return;
       }
-      container.innerHTML = '<div class="empty-state-box"><i class="fa-solid fa-spinner fa-spin"></i><span>Searching users…</span></div>';
+      clearSearchPresenceListeners();
+      const cachedSearch = userSearchCache.get(q);
+      const hasFreshCache = Boolean(cachedSearch && Date.now() - cachedSearch.at < 20000);
+      // Keep current results visible when this query is already cached; avoid a
+      // spinner flash while relationship metadata is refreshed.
+      if (!hasFreshCache) {
+        container.innerHTML = '<div class="empty-state-box"><i class="fa-solid fa-spinner fa-spin"></i><span>Searching users…</span></div>';
+      }
       try {
         const searchWork = (async () => {
         if (!isDemoMode && (!currentUser?.uid || !currentUserProfile)) {
@@ -5369,10 +5382,28 @@
             else if (statusData?.status === "rejected") { label = "Request Rejected"; disabled = " disabled"; }
           }
           const args = "decodeURIComponent('" + encodeURIComponent(uid) + "'),decodeURIComponent('" + encodeURIComponent(name) + "'),decodeURIComponent('" + encodeURIComponent(username) + "')";
-          return '<div class="chat-item" style="justify-content:space-between;"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><div class="avatar-container ' + frame + '"><div class="avatar">' + avatar + '</div></div><div style="min-width:0;overflow:hidden;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;">@' + escapeHTML(username) + '</div></div></div><button type="button" class="btn btn-sm"' + disabled + ' onclick="' + fn + '(' + args + ')">' + label + '</button></div>';
+          return '<div class="chat-item" style="justify-content:space-between;"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><div class="avatar-container ' + frame + '"><div class="avatar">' + avatar + '</div></div><div style="min-width:0;overflow:hidden;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;">@' + escapeHTML(username) + '</div><div id="search-presence-' + escapeHTML(uid) + '" style="font-size:0.7rem;color:var(--text-muted);">Offline</div></div></div><button type="button" class="btn btn-sm"' + disabled + ' onclick="' + fn + '(' + args + ')">' + label + '</button></div>';
         });
         if (token !== window.__ptUserSearchToken) return;
         container.innerHTML = renderedUsers.join("");
+        // Presence is subscribed independently for visible search matches. A
+        // user's Online/Offline label changes immediately without rerunning search.
+        if (!isDemoMode) {
+          matches.forEach(user => {
+            const uid = String(user.uid || "");
+            if (!uid) return;
+            const presenceRef = ref(db, "status/" + uid);
+            const unsubscribe = onValue(presenceRef, statusSnap => {
+              if (token !== window.__ptUserSearchToken) return;
+              const statusEl = document.getElementById("search-presence-" + uid);
+              if (!statusEl) return;
+              const online = statusSnap.exists() && statusSnap.val()?.state === "online";
+              statusEl.textContent = online ? "● Online" : "○ Offline";
+              statusEl.style.color = online ? "var(--accent-badge)" : "var(--text-muted)";
+            }, error => console.warn("PrimeTalk search presence listener failed:", error));
+            searchPresenceUnsubscribers.push(unsubscribe);
+          });
+        }
         })();
         await searchWithTimeout(searchWork, 25000, "User search");
       } catch (err) {
