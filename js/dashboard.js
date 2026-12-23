@@ -173,6 +173,35 @@ async function openChat(chatId, data) {
     }catch(err){toast("Message not sent: "+err.message);input.value=text;}
   });
 }
+async function showProfile(uid) {
+  const feedback=$("#profile-view-feedback"); feedback.textContent="Loading profile…";
+  try{
+    const snap=await getDoc(doc(db,"publicProfiles",uid));
+    if(!snap.exists()) throw new Error("This profile is unavailable.");
+    const p=snap.data(); window.profileBeingViewed={uid,...p};
+    const root=$("#profile-view-content"); root.innerHTML="";
+    const cover=document.createElement("div");cover.className="profile-cover";if(p.coverURL)cover.style.backgroundImage="url("+JSON.stringify(p.coverURL)+")";
+    const avatar=document.createElement("div");avatar.className="profile-view-avatar";if(p.photoURL)avatar.style.backgroundImage="url("+JSON.stringify(p.photoURL)+")";else avatar.textContent=initials(p.displayName);
+    const name=document.createElement("h2");name.className="profile-view-name";name.textContent=p.displayName||"PrimeTalk member";
+    const handle=document.createElement("div");handle.className="profile-view-handle";handle.textContent="@"+(p.handle||"member");
+    const status=document.createElement("div");status.className="profile-view-status";status.textContent=p.status||"";
+    const bio=document.createElement("p");bio.className="profile-view-bio";bio.textContent=p.bio||"No bio added yet.";
+    root.append(cover,avatar,name,handle,status,bio);
+    $("#profile-view-add").style.display=uid===currentUser.uid?"none":"block";
+    $("#profile-view-block").style.display=uid===currentUser.uid?"none":"block";
+    feedback.textContent="";
+    $("#view-profile-dialog").showModal();
+  }catch(err){feedback.textContent=err.message;}
+}
+async function blockProfile() {
+  const p=window.profileBeingViewed;if(!p)return;
+  try{
+    await setDoc(doc(db,"users",currentUser.uid,"blocked",p.uid),{uid:p.uid,handle:p.handle||"",blockedAt:serverTimestamp()});
+    $("#profile-view-feedback").textContent="User blocked. They can no longer start a direct chat or send you a friend request.";
+    $("#profile-view-block").textContent="Blocked";
+    $("#profile-view-block").disabled=true;
+  }catch(err){$("#profile-view-feedback").textContent="Could not block user: "+err.message;}
+}
 async function sendRequestToProfile(target) {
   const feedback=$("#friend-feedback"); feedback.classList.remove("error");
   try{
@@ -207,9 +236,8 @@ async function searchPeople() {
       const name=document.createElement("strong"); name.textContent=p.displayName||"PrimeTalk member";
       const handle=document.createElement("small"); handle.textContent="@"+p.handle+(p.bio?" · "+p.bio:"");
       meta.append(name,handle);
-      const add=document.createElement("button"); add.type="button"; add.className="row-action"; add.textContent="Add";
-      add.addEventListener("click",()=>sendRequestToProfile(p));
-      row.append(avatar,meta,add); results.appendChild(row);
+      const actions=document.createElement("div");actions.className="people-result-actions";const view=document.createElement("button");view.type="button";view.className="row-action";view.textContent="View";view.addEventListener("click",()=>showProfile(p.uid));const add=document.createElement("button"); add.type="button"; add.className="row-action"; add.textContent="Add";add.addEventListener("click",()=>sendRequestToProfile(p));actions.append(view,add);
+      row.append(avatar,meta,actions); results.appendChild(row);
     });
   }catch(err){feedback.textContent="Search failed: "+err.message;feedback.classList.add("error");}
 }
@@ -252,13 +280,13 @@ async function createGroup() {
 
 $("#enable-notifications-btn").addEventListener("click",async()=>{const button=$("#enable-notifications-btn");button.disabled=true;try{await enablePushNotifications(currentUser,toast);toast("Browser notifications enabled on this device.");button.innerHTML="<span>✓</span> Alerts enabled";}catch(err){toast(err.message);button.disabled=false;}});
 
-$("#profile-edit-btn").addEventListener("click",()=>{$("#profile-name").value=myProfile?.displayName||"";$("#profile-handle").value=myProfile?.handle||"";$("#profile-bio").value=myProfile?.bio||"";$("#profile-avatar-file").value="";$("#profile-feedback").textContent="";$("#profile-dialog").showModal();});
-$("#save-profile-btn").addEventListener("click",async()=>{const feedback=$("#profile-feedback"),displayName=$("#profile-name").value.trim(),handle=$("#profile-handle").value.trim().replace(/^@/,"").toLowerCase(),bio=$("#profile-bio").value.trim(),file=$("#profile-avatar-file").files[0];if(!displayName){feedback.textContent="Please enter your name.";return;}if(!/^[a-z0-9_]{3,20}$/.test(handle)){feedback.textContent="Username must be 3–20 characters (a-z, 0-9, _).";return;}feedback.textContent="Saving…";try{if(handle!==myProfile.handle){const taken=await getDocs(query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1)));if(!taken.empty && taken.docs[0].id!==currentUser.uid)throw new Error("That username is already taken.");}let photoURL=myProfile.photoURL||"";if(file)photoURL=await compressImage(file);await updateDoc(doc(db,"publicProfiles",currentUser.uid),{displayName,displayNameLower:displayName.toLowerCase(),handle,bio,photoURL,updatedAt:serverTimestamp()});await updateProfile(currentUser,{displayName,photoURL});myProfile={...myProfile,displayName,displayNameLower:displayName.toLowerCase(),handle,bio,photoURL};$("#my-name").textContent=displayName;$("#my-handle").textContent="@"+handle;$("#my-avatar").textContent=photoURL?"":initials(displayName);$("#my-avatar").style.backgroundImage=photoURL?"url("+JSON.stringify(photoURL)+")":"";$("#my-avatar").style.backgroundSize="cover";$("#profile-dialog").close();toast("Profile updated!");}catch(err){feedback.textContent=err.message;}});
+$("#profile-edit-btn").addEventListener("click",()=>{$("#profile-name").value=myProfile?.displayName||"";$("#profile-handle").value=myProfile?.handle||"";$("#profile-bio").value=myProfile?.bio||"";$("#profile-status").value=myProfile?.status||"";$("#profile-avatar-file").value="";$("#profile-cover-file").value="";$("#profile-feedback").textContent="";$("#profile-dialog").showModal();});
+$("#save-profile-btn").addEventListener("click",async()=>{const feedback=$("#profile-feedback"),displayName=$("#profile-name").value.trim(),handle=$("#profile-handle").value.trim().replace(/^@/,"").toLowerCase(),bio=$("#profile-bio").value.trim(),status=$("#profile-status").value.trim(),file=$("#profile-avatar-file").files[0],coverFile=$("#profile-cover-file").files[0];if(!displayName){feedback.textContent="Please enter your name.";return;}if(!/^[a-z0-9_]{3,20}$/.test(handle)){feedback.textContent="Username must be 3–20 characters (a-z, 0-9, _).";return;}feedback.textContent="Saving…";try{if(handle!==myProfile.handle){const taken=await getDocs(query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1)));if(!taken.empty && taken.docs[0].id!==currentUser.uid)throw new Error("That username is already taken.");}let photoURL=myProfile.photoURL||"",coverURL=myProfile.coverURL||"";if(file)photoURL=await compressImage(file);if(coverFile)coverURL=await compressImage(coverFile,420000);await updateDoc(doc(db,"publicProfiles",currentUser.uid),{displayName,displayNameLower:displayName.toLowerCase(),handle,bio,status,photoURL,coverURL,updatedAt:serverTimestamp()});await updateProfile(currentUser,{displayName,photoURL});myProfile={...myProfile,displayName,displayNameLower:displayName.toLowerCase(),handle,bio,status,photoURL,coverURL};$("#my-name").textContent=displayName;$("#my-handle").textContent="@"+handle;$("#my-avatar").textContent=photoURL?"":initials(displayName);$("#my-avatar").style.backgroundImage=photoURL?"url("+JSON.stringify(photoURL)+")":"";$("#my-avatar").style.backgroundSize="cover";$("#profile-dialog").close();toast("Profile updated!");}catch(err){feedback.textContent=err.message;}});
 $("#logout-btn").addEventListener("click",async()=>{try{await setDoc(doc(db,"presence",currentUser.uid),{uid:currentUser.uid,state:"offline",lastSeen:serverTimestamp()},{merge:true});await signOut(auth);window.location.href="./";}catch(e){toast(e.message);}});
 document.querySelectorAll(".nav-item[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 $("#find-friend-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
 $("#welcome-add-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
-$("#send-request-btn").addEventListener("click",searchPeople);$("#friend-handle").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchPeople();}});
+$("#close-view-profile").addEventListener("click",()=>$("#view-profile-dialog").close());$("#profile-view-add").addEventListener("click",()=>{if(window.profileBeingViewed)sendRequestToProfile(window.profileBeingViewed);});$("#profile-view-block").addEventListener("click",blockProfile);$("#send-request-btn").addEventListener("click",searchPeople);$("#friend-handle").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchPeople();}});
 $("#new-group-btn").addEventListener("click",()=>$("#group-dialog").showModal());
 $("#create-group-btn").addEventListener("click",createGroup);
 $("#search-input").addEventListener("input",e=>{
