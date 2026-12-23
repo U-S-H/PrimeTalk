@@ -1,11 +1,21 @@
 const CACHE_PREFIX = "primetalk-shell-";
-const CACHE_NAME = "primetalk-shell-v20";
+const CACHE_NAME = "primetalk-shell-v21";
 const APP_SHELL = [
   "./",
   "./index.html",
+  "./dashboard.html",
   "./manifest.json",
   "./192.png",
-  "./512.png"
+  "./512.png",
+  "./css/style.css",
+  "./css/dashboard.css",
+  "./js/auth.js",
+  "./js/firebase.js",
+  "./js/dashboard.js",
+  "./js/calls.js",
+  "./js/notifications.js",
+  "./js/pwa.js",
+  "./firebase-messaging-sw.js"
 ];
 
 self.addEventListener("install", event => {
@@ -27,9 +37,9 @@ self.addEventListener("activate", event => {
 async function refreshCache(request, cache) {
   try {
     const response = await fetch(request);
-    if (response.ok) await cache.put(request, response.clone());
+    if (response.ok && response.type === "basic") await cache.put(request, response.clone());
     return response;
-  } catch (error) {
+  } catch {
     return null;
   }
 }
@@ -42,20 +52,19 @@ self.addEventListener("fetch", event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(request, { ignoreSearch: request.mode === "navigate" });
-    const update = refreshCache(request, cache);
-
-    // Return the cached app shell immediately on slow connections, while
-    // refreshing it in the background for the next visit.
     if (cached) {
-      event.waitUntil(update);
+      event.waitUntil(refreshCache(request, cache));
       return cached;
     }
 
-    const fresh = await update;
+    const fresh = await refreshCache(request, cache);
     if (fresh) return fresh;
     if (request.mode === "navigate") {
+      const dashboard = await cache.match("./dashboard.html");
       const shell = await cache.match("./index.html");
-      if (shell) return shell;
+      return dashboard || shell || new Response("You are offline. Reconnect to use PrimeTalk.", {
+        status: 503, statusText: "Offline", headers: { "Content-Type": "text/plain; charset=utf-8" }
+      });
     }
     return new Response("Offline", { status: 503, statusText: "Offline" });
   })());
