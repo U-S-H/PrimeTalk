@@ -24,6 +24,9 @@ service cloud.firestore {
         allow create, update: if isSelf(uid) && acceptedFriendRequest(uid, friendUid);
         allow delete: if isSelf(uid);
       }
+      match /fcmTokens/{tokenId} {
+        allow read, create, update, delete: if isSelf(uid);
+      }
     }
 
     match /presence/{uid} {
