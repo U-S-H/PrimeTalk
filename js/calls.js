@@ -9,7 +9,7 @@ let stopCall = null, stopRemoteCandidates = null, stopLocalCandidates = null, st
 let currentCallRef = null, currentCallId = null, callKind = "audio";
 let pendingIce = [], ringTimer = null, ringContext = null, callStartedAt = null, callTimeout = null, micMuted = false, cameraOff = false, isIncomingCall = false;
 
-const CALL_PUSH_WORKER_URL = "https://YOUR-CLOUDFLARE-WORKER.workers.dev";
+const CALL_PUSH_WORKER_URL = "https://primetalk-call-push.nazimkhan01123.workers.dev";
 const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
 const byId = id => document.getElementById(id);
 
