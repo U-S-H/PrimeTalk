@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d1b"><title>PrimeTalk — Messages</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/dashboard.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="./dashboard.html"><span class="brand-mark">P</span><span>Prime<span>Talk</span></span></a>
+      <div class="me-card"><div class="avatar" id="my-avatar">P</div><div class="me-meta"><strong id="my-name">Loading…</strong><small id="my-handle">@member</small></div><button id="logout-btn" class="icon-btn" title="Sign out" aria-label="Sign out">↪</button></div>
+      <div class="nav-label">WORKSPACE</div>
+      <nav class="side-nav">
+        <button class="nav-item active" data-view="chats"><span>◫</span> Messages <em id="chat-count">0</em></button>
+        <button class="nav-item" data-view="friends"><span>♧</span> Friends</button>
+        <button class="nav-item" data-view="requests"><span>♢</span> Requests <em id="request-count">0</em></button>
+        <button class="nav-item" data-view="groups"><span>◎</span> Groups</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="secure-note"><span>✦</span><div><b>Your space, your people</b><small>Connect with care.</small></div></div><small class="version">PRIMETALK · EARLY ACCESS</small></div>
+    </aside>
+    <main class="main-panel">
+      <header class="main-header"><div><p class="kicker">YOUR CONNECTIONS</p><h1 id="view-title">Messages</h1></div><button class="new-btn" id="new-group-btn">＋ New group</button></header>
+      <section class="content-grid">
+        <div class="list-panel">
+          <div class="search-wrap"><span>⌕</span><input id="search-input" placeholder="Search people or conversations…" autocomplete="off"></div>
+          <div id="list-heading" class="list-heading">RECENT CONVERSATIONS</div>
+          <div id="items-list" class="items-list"><div class="empty-state">Loading your conversations…</div></div>
+          <div class="add-friend-box"><div><b>Find your people</b><small>Add a friend by their PrimeTalk handle.</small></div><button id="find-friend-btn">＋ Add</button></div>
+        </div>
+        <section class="chat-panel" id="chat-panel">
+          <div class="welcome-state"><div class="welcome-orb">✦</div><h2>Every great chat starts somewhere.</h2><p>Choose a conversation or find a friend to say hello.</p><button id="welcome-add-btn" class="new-btn">Find friends</button></div>
+        </section>
+      </section>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    </main>
+  </div>
+  <dialog id="friend-dialog" class="modal"><form method="dialog" class="modal-card" id="friend-form"><button class="close-btn" value="cancel" aria-label="Close">×</button><p class="kicker">GROW YOUR CIRCLE</p><h2>Add a friend</h2><p class="modal-copy">Enter their unique PrimeTalk handle.</p><label for="friend-handle">PrimeTalk handle</label><input id="friend-handle" placeholder="e.g. alexa91f2a" required><button class="new-btn wide" id="send-request-btn" type="button">Send friend request</button><p id="friend-feedback" class="feedback"></p></form></dialog>
+  <dialog id="group-dialog" class="modal"><form method="dialog" class="modal-card" id="group-form"><button class="close-btn" value="cancel" aria-label="Close">×</button><p class="kicker">MAKE A SPACE TOGETHER</p><h2>Create a group</h2><p class="modal-copy">Give your group a name. Add friends using their handles, separated by commas.</p><label for="group-name">Group name</label><input id="group-name" placeholder="Weekend plans" required><label for="group-members">Friend handles (optional)</label><input id="group-members" placeholder="alex123, sam456"><button class="new-btn wide" id="create-group-btn" type="button">Create group</button><p id="group-feedback" class="feedback"></p></form></dialog>
+  <script type="module" src="./js/dashboard.js"></script>
+</body></html>
