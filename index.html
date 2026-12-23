@@ -2267,6 +2267,7 @@
         // Publish presence as soon as Firebase Auth confirms the session.
         // Do not wait for the separate profile read before showing this user online.
         setupPresence();
+        // Ban status is a separate best-effort listener; its setup must not block login.
         try {
           listenAppValue(ref(db, `bans/${user.uid}`), snap => {
             if (snap.exists() && snap.val().banned) {
@@ -2274,48 +2275,68 @@
               signOut(auth);
             }
           });
+        } catch (banListenerError) {
+          console.warn("PrimeTalk ban listener setup failed:", banListenerError);
+        }
 
-          const snap = await get(ref(db, `users/${user.uid}`));
-          if (snap.exists() && snap.val().isProfileComplete) {
-            currentUserProfile = snap.val();
-            // Backfill the signed-in legacy account into the Firestore directory.
-            // This runs on login so older accounts become searchable without migration.
-            syncUserDirectoryProfile(currentUserProfile).catch(error => {
-              console.warn("PrimeTalk background directory sync failed:", error);
-            });
-
-            document.getElementById("auth-overlay")?.classList.add("hidden");
-            document.getElementById("profile-setup-modal")?.classList.add("hidden");
-
-            document.getElementById("profile-page-name").innerText = currentUserProfile.name;
-            document.getElementById("profile-page-username").innerText = `@${currentUserProfile.username}`;
-            if (currentUserProfile.avatar) {
-              document.getElementById("profile-page-avatar").innerHTML = `${safeAvatarHtml(currentUserProfile.avatar, currentUserProfile.name)}`;
-            } else {
-              document.getElementById("profile-page-avatar").innerText = currentUserProfile.name.substring(0, 2).toUpperCase();
-            }
-            document.getElementById("edit-profile-name").value = currentUserProfile.name;
-
-            loadChatsAndGroups();
-
-            loadIncomingRequests();
-
-            listenForWebRTCCalls();
-          } else {
-            document.getElementById("auth-overlay")?.classList.add("hidden");
-            document.getElementById("profile-setup-modal")?.classList.remove("hidden");
-          }
-        } catch (err) {
-          // Authentication can succeed while the profile read is blocked by RTDB rules
-          // or the database is unavailable. Keep the user informed instead of appearing
-          // to hang on the sign-in screen.
+        // Keep the database read in its own error boundary. UI/chat startup errors
+        // must never be misreported as Realtime Database access/rules failures.
+        let profileSnapshot;
+        try {
+          profileSnapshot = await get(ref(db, `users/${user.uid}`));
+        } catch (profileReadError) {
           hidePrimeTalkSplash();
           document.getElementById("auth-overlay")?.classList.remove("hidden");
           document.getElementById("pt-welcome-screen")?.classList.add("hidden");
           document.getElementById("profile-setup-modal")?.classList.add("hidden");
-          const code = err?.code ? ` (${err.code})` : "";
-          console.error("PrimeTalk post-login profile sync failed:", err);
-          showToast(`Signed in, but PrimeTalk could not load your profile${code}. Check Realtime Database access/rules and connection.`, "error");
+          const code = profileReadError?.code ? ` (${profileReadError.code})` : "";
+          const detail = profileReadError?.message ? `: ${profileReadError.message}` : "";
+          console.error("PrimeTalk Realtime Database profile read failed:", profileReadError);
+          showToast(`Signed in, but profile read failed${code}${detail}`, "error");
+          return;
+        }
+
+        if (profileSnapshot.exists() && profileSnapshot.val().isProfileComplete) {
+          currentUserProfile = profileSnapshot.val();
+          // Directory sync is optional and must not block the signed-in session.
+          syncUserDirectoryProfile(currentUserProfile).catch(error => {
+            console.warn("PrimeTalk background directory sync failed:", error);
+          });
+
+          document.getElementById("auth-overlay")?.classList.add("hidden");
+          document.getElementById("profile-setup-modal")?.classList.add("hidden");
+
+          const profileName = document.getElementById("profile-page-name");
+          const profileUsername = document.getElementById("profile-page-username");
+          const profileAvatar = document.getElementById("profile-page-avatar");
+          const editProfileName = document.getElementById("edit-profile-name");
+          if (profileName) profileName.innerText = currentUserProfile.name || "";
+          if (profileUsername) profileUsername.innerText = `@${currentUserProfile.username || ""}`;
+          if (profileAvatar) {
+            if (currentUserProfile.avatar) {
+              profileAvatar.innerHTML = `${safeAvatarHtml(currentUserProfile.avatar, currentUserProfile.name || "")}`;
+            } else {
+              profileAvatar.innerText = String(currentUserProfile.name || "PT").substring(0, 2).toUpperCase();
+            }
+          }
+          if (editProfileName) editProfileName.value = currentUserProfile.name || "";
+
+          // A failure in one optional startup task must not send a valid user
+          // back to the sign-in screen or masquerade as a database profile error.
+          for (const [label, task] of [
+            ["chat loading", () => loadChatsAndGroups()],
+            ["incoming calls", () => listenForWebRTCCalls()]
+          ]) {
+            try {
+              task();
+            } catch (startupError) {
+              console.error(`PrimeTalk ${label} startup failed:`, startupError);
+              showToast(`Signed in; ${label} could not start: ${startupError?.message || "unknown error"}`, "error");
+            }
+          }
+        } else {
+          document.getElementById("auth-overlay")?.classList.add("hidden");
+          document.getElementById("profile-setup-modal")?.classList.remove("hidden");
         }
       } else {
         hidePrimeTalkSplash();
