@@ -6225,11 +6225,37 @@
 
     window.exportChatHistory = async function(format = "json") {
       let dataObj = {};
+      let failedRooms = 0;
       if (isDemoMode) {
         dataObj = demoStore.messages;
       } else if (currentUser) {
-        const snap = await get(ref(db, "direct_messages/"));
-        dataObj = snap.val() || {};
+        // Read only rooms the signed-in user belongs to. A root-level read of
+        // direct_messages is denied by room-scoped rules and would omit groups.
+        const rooms = [];
+        for (const [mapKey] of chatStateMap.entries()) {
+          if (mapKey.startsWith("dm_")) {
+            const peerUid = mapKey.slice(3);
+            const roomId = currentUser.uid < peerUid
+              ? `${currentUser.uid}_${peerUid}`
+              : `${peerUid}_${currentUser.uid}`;
+            rooms.push({ id: roomId, path: `direct_messages/${roomId}` });
+          } else if (mapKey.startsWith("grp_")) {
+            const groupId = mapKey.slice(4);
+            rooms.push({ id: groupId, path: `group_messages/${groupId}` });
+          }
+        }
+        for (let i = 0; i < rooms.length; i += 6) {
+          const batch = rooms.slice(i, i + 6);
+          const results = await Promise.allSettled(batch.map(room => get(ref(db, room.path))));
+          results.forEach((result, index) => {
+            if (result.status === "fulfilled") {
+              dataObj[batch[index].id] = result.value.val() || {};
+            } else {
+              failedRooms++;
+              console.warn("PrimeTalk chat export room failed:", batch[index].path, result.reason);
+            }
+          });
+        }
       }
       if (format === "txt") {
         const lines = [];
@@ -6248,7 +6274,9 @@
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
-        showToast("Exported chat backup as TXT.");
+        showToast(failedRooms
+          ? `TXT backup created; ${failedRooms} chat(s) could not be read.`
+          : "Exported chat backup as TXT.", failedRooms ? "warn" : "success");
         return;
       }
       const uri = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(dataObj, null, 2));
@@ -6258,7 +6286,9 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      showToast("Exported chat backup as JSON.");
+      showToast(failedRooms
+        ? `JSON backup created; ${failedRooms} chat(s) could not be read.`
+        : "Exported chat backup as JSON.", failedRooms ? "warn" : "success");
     };
 
     window.copyFirebaseSecurityRules = function() {
