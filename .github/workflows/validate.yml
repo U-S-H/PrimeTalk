@@ -44,5 +44,19 @@ jobs:
           assert manifest.get("name") and manifest.get("start_url") and manifest.get("icons"), "PWA manifest is missing required fields"
           source = Path("index.html").read_text(encoding="utf-8")
           assert "apis.issac.workers.dev/chat" not in source, "Unverified third-party AI endpoint must not receive chat content"
-          print("PrimeTalk module, service worker, manifest and privacy checks passed")
+          lowered = source.lower()
+          forbidden_integrations = {
+              "Firebase Storage SDK": "firebase/storage",
+              "Firebase Storage upload": "uploadbytes(",
+              "OpenAI API": "api.openai.com",
+              "OpenAI SDK": "openai",
+              "Grok API": "grok",
+              "Stripe payments": "stripe.com",
+              "PayPal payments": "paypal.com",
+          }
+          for label, marker in forbidden_integrations.items():
+              assert marker not in lowered, f"Unexpected non-core or paid integration found: {label}"
+          for icon in manifest["icons"]:
+              assert Path(icon["src"]).is_file(), f"Missing PWA icon: {icon['src']}"
+          print("PrimeTalk module, service worker, manifest, PWA assets and free-only integration checks passed")
           PY
