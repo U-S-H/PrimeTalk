@@ -2,7 +2,7 @@ import { auth, db } from "./firebase.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
-  query, where, orderBy, onSnapshot, serverTimestamp, limit,
+  query, where, onSnapshot, serverTimestamp, limit,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
@@ -55,9 +55,9 @@ function renderRows(rows, kind) {
 }
 function watchChats(view) {
   stopActiveListeners(); showEmpty("Loading…");
-  const q = query(collection(db,"chats"), where("members","array-contains",currentUser.uid), orderBy("updatedAt","desc"), limit(60));
+  const q = query(collection(db,"chats"), where("members","array-contains",currentUser.uid), limit(60));
   stopList = onSnapshot(q, snap => {
-    chatCache = snap.docs.map(d => ({id:d.id,...d.data()}));
+    chatCache = snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b)=>(b.updatedAt?.toMillis?.()||0)-(a.updatedAt?.toMillis?.()||0));
     const rows = chatCache.filter(c => view === "groups" ? c.isGroup : !c.isGroup).map(c => ({
       ...c, title: c.isGroup ? c.name : (c.memberNames?.[c.members.find(uid => uid !== currentUser.uid)] || "Private conversation"),
       subtitle: c.lastMessage || (c.isGroup ? "Group conversation" : "Start a conversation")
@@ -78,13 +78,14 @@ function watchFriends() {
 }
 function watchRequests() {
   stopActiveListeners(); showEmpty("Checking requests…");
-  const q = query(collection(db,"friendRequests"), where("toUid","==",currentUser.uid), where("status","==","pending"), orderBy("createdAt","desc"));
+  const q = query(collection(db,"friendRequests"), where("toUid","==",currentUser.uid), where("status","==","pending"));
   stopList = onSnapshot(q, async snap => {
     $("#request-count").textContent = snap.size;
     const rows = await Promise.all(snap.docs.map(async d => {
       const data=d.data(), p=await getDoc(doc(db,"publicProfiles",data.fromUid));
-      return {id:d.id,uid:data.fromUid,displayName:p.exists()?p.data().displayName:"PrimeTalk member",subtitle:p.exists()?"@"+p.data().handle:"Wants to connect"};
+      return {id:d.id,uid:data.fromUid,createdAt:data.createdAt,displayName:p.exists()?p.data().displayName:"PrimeTalk member",subtitle:p.exists()?"@"+p.data().handle:"Wants to connect"};
     }));
+    rows.sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
     renderRows(rows,"requests");
   }, err => showEmpty("Could not load requests: "+err.message));
 }
@@ -180,6 +181,7 @@ async function createGroup() {
       }
     }
     const memberArray=[...members];
+    if(memberArray.length < 2) throw new Error("Add at least one other member to create a group.");
     const memberNames={}; memberNames[currentUser.uid]=myProfile.displayName;
     for(const uid of memberArray.filter(x=>x!==currentUser.uid)){const p=await getDoc(doc(db,"publicProfiles",uid));memberNames[uid]=p.exists()?p.data().displayName:"Member";}
     const ref=await addDoc(collection(db,"chats"),{name,members:memberArray,isGroup:true,memberNames,createdBy:currentUser.uid,admins:[currentUser.uid],createdAt:serverTimestamp(),updatedAt:serverTimestamp(),lastMessage:"Group created"});
