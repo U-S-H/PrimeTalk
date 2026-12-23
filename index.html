@@ -3551,67 +3551,6 @@
       return merged;
     }
 
-    window.closeMessageContextMenu = function() {
-      document.getElementById("pt-message-context-menu")?.remove();
-    };
-    window.showMessageContextMenu = function(options, x, y) {
-      window.closeMessageContextMenu();
-      const menu = document.createElement("div");
-      menu.id = "pt-message-context-menu";
-      menu.className = "pt-message-context-menu";
-      menu.setAttribute("role", "menu");
-      const addAction = (label, icon, handler, danger = false) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "pt-message-menu-item" + (danger ? " danger" : "");
-        button.setAttribute("role", "menuitem");
-        const glyph = document.createElement("span");
-        glyph.className = "pt-message-menu-icon";
-        glyph.textContent = icon;
-        const caption = document.createElement("span");
-        caption.textContent = label;
-        button.append(glyph, caption);
-        button.addEventListener("click", () => { window.closeMessageContextMenu(); handler(); });
-        menu.appendChild(button);
-      };
-      const divider = () => { const d = document.createElement("div"); d.className = "pt-message-menu-divider"; menu.appendChild(d); };
-      const reactions = document.createElement("div");
-      reactions.className = "pt-message-menu-reactions";
-      reactions.setAttribute("aria-label", "Quick reactions");
-      ["👍", "❤️", "😂", "😮", "😢", "🙏"].forEach(emoji => {
-        const button = document.createElement("button");
-        button.type = "button"; button.textContent = emoji; button.title = "React " + emoji;
-        button.addEventListener("click", () => { window.closeMessageContextMenu(); window.toggleMsgReaction(options.roomId, options.key, options.endpoint, emoji); });
-        reactions.appendChild(button);
-      });
-      menu.appendChild(reactions); divider();
-      addAction("Reply", "↩", () => window.prepareReplyMessage(options.senderName, options.text));
-      addAction("Thread", "▤", () => window.openThreadDrawer(options.roomId, options.key, options.endpoint, options.senderName, options.text));
-      addAction("Forward", "➦", () => window.openForwardModal(options.payloadEnc));
-      addAction("Copy", "⧉", () => window.copyMessageText(options.text));
-      addAction("Star", "☆", () => window.starChatMessageItem(options.key, options.senderName, options.text));
-      addAction("Pin", "⌖", () => window.pinChatMessageBanner(options.roomId, options.text));
-      if (options.mediaUrl) addAction("Save media", "↓", () => window.downloadMediaFile(options.mediaUrl, options.fileName || "primetalk-media"));
-      if (options.isMe) {
-        divider();
-        addAction("Edit", "✎", () => window.editMessagePrompt(options.roomId, options.key, options.endpoint, options.text));
-        addAction("Delete", "⌫", () => window.deleteMessage(options.roomId, options.key, options.endpoint), true);
-      }
-      document.body.appendChild(menu);
-      const rect = menu.getBoundingClientRect();
-      menu.style.left = Math.max(8, Math.min(x, window.innerWidth - rect.width - 8)) + "px";
-      menu.style.top = Math.max(8, Math.min(y, window.innerHeight - rect.height - 8)) + "px";
-      if (!window.__ptMessageMenuListeners) {
-        window.__ptMessageMenuListeners = true;
-        document.addEventListener("pointerdown", event => {
-          const current = document.getElementById("pt-message-context-menu");
-          if (current && !current.contains(event.target)) window.closeMessageContextMenu();
-        });
-        document.addEventListener("keydown", event => { if (event.key === "Escape") window.closeMessageContextMenu(); });
-        window.addEventListener("scroll", window.closeMessageContextMenu, true);
-      }
-    };
-
     function renderMessagesCollection(roomId, msgEndpoint, data, isGroup, chatName, userScrolledUp) {
       window.__ptLastRoomMessages = { roomId, msgEndpoint, data, isGroup, chatName };
       const box = document.getElementById("messages-container");
