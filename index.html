@@ -5914,7 +5914,7 @@
       const incomingCallsQuery = query(ref(db, "calls"), orderByChild("receiverUid"), equalTo(uid));
       const outgoingCallsQuery = query(ref(db, "calls"), orderByChild("callerUid"), equalTo(uid));
 
-      activeCallUnsubscribers.push(onValue(incomingCallsQuery, snap => {
+      listenAppValue(incomingCallsQuery, snap => {
         snap.forEach(callSnap => {
           const callId = callSnap.key;
           const call = callSnap.val() || {};
@@ -5925,9 +5925,9 @@
           if (title) title.innerText = `${call.callerName || "Someone"} is calling (${call.callType || "audio"})...`;
           openModal("incoming-call-modal");
         });
-      }));
+      });
 
-      activeCallUnsubscribers.push(onValue(outgoingCallsQuery, snap => {
+      listenAppValue(outgoingCallsQuery, snap => {
         snap.forEach(callSnap => {
           const callId = callSnap.key;
           const call = callSnap.val() || {};
@@ -5935,7 +5935,7 @@
           showToast(call.status === "rejected" ? "Call declined." : "Call ended.", "info");
           endWebRTCCall(false);
         });
-      }));
+      });
     }
 
     window.acceptIncomingCall = async function() {
