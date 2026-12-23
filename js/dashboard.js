@@ -167,6 +167,7 @@ async function openChat(chatId, data) {
       if(sender.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(sender.photoURL)+")";avatar.classList.add("has-photo");}else avatar.textContent=initials(sender.displayName||"P");
       avatar.title="View profile";avatar.setAttribute("role","button");avatar.tabIndex=0;avatar.addEventListener("click",()=>showProfile(m.senderId));
       const body=document.createElement("div");body.className="message-body";el.dataset.searchText=[m.text||"",m.replyTo?.text||"",m.type||""].join(" ").toLocaleLowerCase();
+      if(m.forwarded){const tag=document.createElement("div");tag.className="forwarded-label";tag.textContent="↪ Forwarded";body.appendChild(tag);}
       if(m.replyTo){const quote=document.createElement("div");quote.className="reply-quote";quote.textContent="↪ "+(m.replyTo.senderName||"Message")+": "+(m.replyTo.text||"Attachment");body.appendChild(quote);}
       if(m.type==="audio"&&m.audioDataUrl){const player=document.createElement("audio");player.controls=true;player.preload="none";player.src=m.audioDataUrl;body.appendChild(player);}
       else if(m.type==="image"&&m.imageDataUrl){const image=document.createElement("img");image.src=m.imageDataUrl;image.alt="Shared image";image.loading="lazy";image.className="shared-image";body.appendChild(image);}
