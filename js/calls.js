@@ -88,7 +88,7 @@ async function startCall(kind) {
     const otherUid = activeChat.otherUid;
     if (!otherUid) throw new Error("Could not identify the other participant.");
     showOverlay(activeChat.name, kind === "video" ? "VIDEO CALL · RINGING" : "VOICE CALL · RINGING");
-    startRingtone();callStartedAt=null;clearTimeout(callTimeout);callTimeout=setTimeout(()=>{if(currentCallRef){byId("call-state").textContent="NO ANSWER";byId("call-detail").textContent="No answer · saved as a missed call.";finishCall(true,"missed");}},45000);
+    startRingtone();callStartedAt=null;clearTimeout(callTimeout);callTimeout=setTimeout(()=>{if(currentCallRef){byId("call-state").textContent="NO ANSWER";byId("call-detail").textContent="No answer · saved as a missed call.";window.dispatchEvent(new CustomEvent("primetalk-toast",{detail:"No answer. The call was saved in call history."}));finishCall(true,"missed");}},45000);
     setupPeer(); await addLocalTracks(kind);
     const callRef = doc(collection(dbRef, "chats", activeChat.chatId, "calls"));
     currentCallRef = callRef; currentCallId = callRef.id;
@@ -112,7 +112,7 @@ async function startCall(kind) {
         await flushRemoteCandidates();
         byId("call-state").textContent = kind.toUpperCase() + " CALL · CONNECTING";
       }
-      if (data.status === "ended") finishCall(false);
+      if (data.status === "ended") { if(data.endReason==="declined") window.dispatchEvent(new CustomEvent("primetalk-toast",{detail:"The call was declined."})); finishCall(false); }
     });
     stopRemoteCandidates = onSnapshot(calleeCandidates, snap => snap.docChanges().forEach(change => {
       if (change.type === "added") addRemoteCandidate(change.doc.data());
