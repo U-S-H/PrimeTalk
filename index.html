@@ -3648,7 +3648,7 @@
       const sessionUid = currentUser.uid;
       // Paint the last known chat list immediately; Firebase snapshots reconcile it.
       hydrateChatListCache(sessionUid);
-      listenAppValue(ref(db, `accepted_chats/${sessionUid}`), async snap => {
+      const applyAcceptedChatsSnapshot = async snap => {
         // Reuse the accepted-contact snapshot already maintained for this signed-in session.
         acceptedContactsSession.clear();
         Object.keys(snap.val() || {}).forEach(contactUid => acceptedContactsSession.add(String(contactUid)));
@@ -3748,7 +3748,24 @@
         }
         renderUnifiedChatsList();
         persistChatListCache(sessionUid);
-      });
+      };
+      listenAppValue(ref(db, "accepted_chats/" + sessionUid), applyAcceptedChatsSnapshot);
+      // Refresh immediately after accepting a request instead of waiting for
+      // the asynchronous realtime listener to deliver its next snapshot.
+      window.refreshAcceptedChats = async function() {
+        if (!currentUser || currentUser.uid !== sessionUid) return;
+        try {
+          const acceptedSnap = await primeTalkDbRead(
+            get(ref(db, "accepted_chats/" + sessionUid)),
+            "Accepted chats refresh",
+            6000
+          );
+          await applyAcceptedChatsSnapshot(acceptedSnap);
+        } catch (error) {
+          console.warn("PrimeTalk accepted chats refresh failed:", error);
+          showToast("Friend accepted, but chat list could not refresh. Check connection.", "error");
+        }
+      };
 
       listenAppValue(ref(db, "groups"), async snap => {
         for (const k of Array.from(chatStateMap.keys())) {
@@ -5389,6 +5406,7 @@
         await set(ref(db, `direct_chat_members/${directRoomId}/${currentUser.uid}`), senderUid);
         showToast("Request Accepted. You are now connected with " + senderProfile.name + ".");
         switchNavTab("chats");
+        await window.refreshAcceptedChats?.();
       } catch (err) {
         console.error("PrimeTalk accept request failed:", err);
         showToast("Could not accept request: " + (err?.code || err?.message || "Please try again."), "error");
