@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#080d1b"><title>PrimeTalk — Messages</title>
+  <meta name="theme-color" content="#080d1b"><link rel="manifest" href="./manifest.json"><link rel="apple-touch-icon" href="./192.png"><title>PrimeTalk — Messages</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./css/dashboard.css">
@@ -43,5 +43,6 @@
   <dialog id="view-profile-dialog" class="modal"><div class="modal-card"><button class="close-btn" id="close-view-profile" aria-label="Close">×</button><div id="profile-view-content"></div><div class="profile-view-actions"><button class="new-btn wide" id="profile-view-add" type="button">Add friend</button><button class="row-action wide" id="profile-view-block" type="button">Block user</button></div><p id="profile-view-feedback" class="feedback"></p></div></dialog>
   <dialog id="friend-dialog" class="modal"><form method="dialog" class="modal-card" id="friend-form"><button class="close-btn" value="cancel" aria-label="Close">×</button><p class="kicker">GROW YOUR CIRCLE</p><h2>Add a friend</h2><p class="modal-copy">Search public PrimeTalk profiles by username. Open a result to send a friend request.</p><label for="friend-handle">PrimeTalk handle</label><input id="friend-handle" placeholder="e.g. alexa91f2a" required><button class="new-btn wide" id="send-request-btn" type="button">Search people</button><div id="people-results" class="people-results"></div><p id="friend-feedback" class="feedback"></p></form></dialog>
   <dialog id="group-dialog" class="modal"><form method="dialog" class="modal-card" id="group-form"><button class="close-btn" value="cancel" aria-label="Close">×</button><p class="kicker">MAKE A SPACE TOGETHER</p><h2>Create a group</h2><p class="modal-copy">Give your group a name. Add friends using their handles, separated by commas.</p><label for="group-name">Group name</label><input id="group-name" placeholder="Weekend plans" required><label for="group-members">Friend handles (optional)</label><input id="group-members" placeholder="alex123, sam456"><button class="new-btn wide" id="create-group-btn" type="button">Create group</button><p id="group-feedback" class="feedback"></p></form></dialog>
+  <script type="module" src="./js/pwa.js"></script>
   <script type="module" src="./js/dashboard.js"></script>
 </body></html>
