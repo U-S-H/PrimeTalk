@@ -20,15 +20,14 @@ async function verifyFirebaseToken(token, projectId) {
   if (payload.aud !== projectId || payload.iss !== "https://securetoken.google.com/" + projectId ||
       !payload.sub || payload.sub.length > 128 || payload.exp < now || payload.iat > now + 60 ||
       payload.auth_time > now + 60) throw new Error("Authentication token is expired or invalid.");
-  const certResponse = await fetch("https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com");
-  if (!certResponse.ok) throw new Error("Could not verify Firebase identity.");
-  const certs = await certResponse.json();
-  const pem = certs[header.kid];
-  if (!pem) throw new Error("Unknown Firebase signing key.");
-  const body = pem.replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----|\\s/g, "");
-  const der = Uint8Array.from(atob(body), c => c.charCodeAt(0));
-  const cert = await crypto.subtle.importKey("spki", await extractSpki(der), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", cert, Uint8Array.from(atob(parts[2].replace(/-/g, "+").replace(/_/g, "/") + "===".slice((parts[2].length + 3) % 4)), c => c.charCodeAt(0)), enc.encode(parts[0] + "." + parts[1]));
+  const keyResponse = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
+  if (!keyResponse.ok) throw new Error("Could not verify Firebase identity.");
+  const keySet = await keyResponse.json();
+  const jwk = (keySet.keys || []).find(key => key.kid === header.kid);
+  if (!jwk) throw new Error("Unknown Firebase signing key.");
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const signature = Uint8Array.from(atob(parts[2].replace(/-/g, "+").replace(/_/g, "/") + "===".slice((parts[2].length + 3) % 4)), c => c.charCodeAt(0));
+  const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signature, enc.encode(parts[0] + "." + parts[1]));
   if (!valid) throw new Error("Invalid Firebase token signature.");
   return payload.sub;
 }
