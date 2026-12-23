@@ -1,0 +1,221 @@
+import { auth, db } from "./firebase.js";
+import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import {
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
+  query, where, orderBy, onSnapshot, serverTimestamp, limit,
+  writeBatch
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+const $ = (s) => document.querySelector(s);
+const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
+let currentUser = null, myProfile = null, activeView = "chats", activeChatId = null;
+let stopList = null, stopMessages = null, toastTimer = null, chatCache = [];
+
+function toast(message) {
+  toastEl.textContent = message; toastEl.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
+}
+function safeText(value="") { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function initials(name="P") { return name.trim().slice(0,1).toUpperCase() || "P"; }
+function showEmpty(text) { list.innerHTML = '<div class="empty-state">'+safeText(text)+'</div>'; }
+function stopActiveListeners() { if (stopList) stopList(); stopList = null; }
+function showView(view) {
+  activeView = view;
+  document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
+  const titles = {chats:"Messages",friends:"Friends",requests:"Friend requests",groups:"Your groups"};
+  const headings = {chats:"RECENT CONVERSATIONS",friends:"YOUR FRIENDS",requests:"PENDING REQUESTS",groups:"GROUP CONVERSATIONS"};
+  $("#view-title").textContent = titles[view]; $("#list-heading").textContent = headings[view];
+  $("#new-group-btn").classList.toggle("hidden", view !== "groups" && view !== "chats");
+  if (view === "chats" || view === "groups") watchChats(view);
+  if (view === "friends") watchFriends();
+  if (view === "requests") watchRequests();
+}
+function renderRows(rows, kind) {
+  if (!rows.length) {
+    const messages = {chats:"No conversations yet. Add a friend to start chatting.",groups:"No groups yet. Create one and invite your friends.",friends:"Your friend list is empty. Find someone by their handle.",requests:"No pending friend requests."};
+    showEmpty(messages[kind]); return;
+  }
+  list.innerHTML = "";
+  rows.forEach(row => {
+    const button = document.createElement("button");
+    button.className = "person-row" + (row.id === activeChatId ? " selected" : "");
+    const title = row.title || row.displayName || "PrimeTalk member";
+    const subtitle = row.subtitle || (kind === "requests" ? "Wants to connect with you" : row.lastMessage || row.handle || "");
+    button.innerHTML = '<span class="person-avatar">'+safeText(initials(title))+'</span><span class="person-meta"><strong>'+safeText(title)+'</strong><small>'+safeText(subtitle)+'</small></span>';
+    if (kind === "requests") {
+      const accept = document.createElement("span"); accept.className="row-action"; accept.textContent="Accept"; button.appendChild(accept);
+    }
+    button.addEventListener("click", () => {
+      if (kind === "requests") acceptRequest(row.id, row.uid);
+      else if (kind === "friends") openDirectChat(row.uid, row.displayName, row.photoURL || "");
+      else openChat(row.id, row);
+    });
+    list.appendChild(button);
+  });
+}
+function watchChats(view) {
+  stopActiveListeners(); showEmpty("Loading…");
+  const q = query(collection(db,"chats"), where("members","array-contains",currentUser.uid), orderBy("updatedAt","desc"), limit(60));
+  stopList = onSnapshot(q, snap => {
+    chatCache = snap.docs.map(d => ({id:d.id,...d.data()}));
+    const rows = chatCache.filter(c => view === "groups" ? c.isGroup : !c.isGroup).map(c => ({
+      ...c, title: c.isGroup ? c.name : (c.memberNames?.[c.members.find(uid => uid !== currentUser.uid)] || "Private conversation"),
+      subtitle: c.lastMessage || (c.isGroup ? "Group conversation" : "Start a conversation")
+    }));
+    renderRows(rows, view);
+    $("#chat-count").textContent = chatCache.filter(c=>!c.isGroup).length;
+  }, err => { showEmpty("Could not load chats: "+err.message); });
+}
+function watchFriends() {
+  stopActiveListeners(); showEmpty("Loading friends…");
+  stopList = onSnapshot(collection(db,"users",currentUser.uid,"friends"), async snap => {
+    const rows = await Promise.all(snap.docs.map(async d => {
+      const p = await getDoc(doc(db,"publicProfiles",d.id));
+      return p.exists() ? {id:d.id,uid:d.id,...p.data()} : null;
+    }));
+    renderRows(rows.filter(Boolean), "friends");
+  }, err => showEmpty("Could not load friends: "+err.message));
+}
+function watchRequests() {
+  stopActiveListeners(); showEmpty("Checking requests…");
+  const q = query(collection(db,"friendRequests"), where("toUid","==",currentUser.uid), where("status","==","pending"), orderBy("createdAt","desc"));
+  stopList = onSnapshot(q, async snap => {
+    $("#request-count").textContent = snap.size;
+    const rows = await Promise.all(snap.docs.map(async d => {
+      const data=d.data(), p=await getDoc(doc(db,"publicProfiles",data.fromUid));
+      return {id:d.id,uid:data.fromUid,displayName:p.exists()?p.data().displayName:"PrimeTalk member",subtitle:p.exists()?"@"+p.data().handle:"Wants to connect"};
+    }));
+    renderRows(rows,"requests");
+  }, err => showEmpty("Could not load requests: "+err.message));
+}
+async function openDirectChat(otherUid, otherName, otherPhoto) {
+  if (otherUid === currentUser.uid) return;
+  const members = [currentUser.uid,otherUid].sort();
+  const chatId = members.join("_");
+  const ref = doc(db,"chats",chatId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) {
+    const other = await getDoc(doc(db,"publicProfiles",otherUid));
+    const memberNames = {[currentUser.uid]:myProfile.displayName,[otherUid]:other.exists()?other.data().displayName:otherName};
+    await setDoc(ref,{members,isGroup:false,memberNames,createdBy:currentUser.uid,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),lastMessage:""});
+  }
+  await openChat(chatId,{id:chatId,isGroup:false,members,memberNames:{[otherUid]:otherName}});
+}
+async function openChat(chatId, data) {
+  activeChatId=chatId;
+  const isGroup=!!data.isGroup;
+  let title=data.name || (data.memberNames?.[data.members?.find(uid=>uid!==currentUser.uid)]) || "Private chat";
+  let subtitle=isGroup?"Group conversation":"Private conversation";
+  if (!isGroup) {
+    const otherUid=data.members?.find(uid=>uid!==currentUser.uid);
+    if(otherUid){const p=await getDoc(doc(db,"publicProfiles",otherUid));if(p.exists()){title=p.data().displayName;subtitle="@"+p.data().handle;}}
+  }
+  if(stopMessages) stopMessages();
+  chatPanel.innerHTML='<div class="chat-head"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small>'+safeText(subtitle)+'</small></span></div><div class="messages" id="messages"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="submit">Send ➤</button></form>';
+  const messagesEl=$("#messages");
+  const q=query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","asc"),limit(100));
+  stopMessages=onSnapshot(q,snap=>{
+    messagesEl.innerHTML="";
+    snap.docs.forEach(d=>{
+      const m=d.data(), el=document.createElement("div");
+      el.className="message"+(m.senderId===currentUser.uid?" mine":"");
+      el.textContent=m.text || "";
+      const time=document.createElement("small");
+      time.textContent=m.createdAt?.toDate ? m.createdAt.toDate().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "sending";
+      el.appendChild(time); messagesEl.appendChild(el);
+    });
+    messagesEl.scrollTop=messagesEl.scrollHeight;
+  },err=>toast("Message listener: "+err.message));
+  $("#message-form").addEventListener("submit",async e=>{
+    e.preventDefault(); const input=$("#message-input"), text=input.value.trim(); if(!text)return;
+    input.value=""; input.focus();
+    try{
+      await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,text,type:"text",createdAt:serverTimestamp()});
+      await updateDoc(doc(db,"chats",chatId),{lastMessage:text.slice(0,120),updatedAt:serverTimestamp()});
+    }catch(err){toast("Message not sent: "+err.message);input.value=text;}
+  });
+}
+async function sendFriendRequest() {
+  const handle=$("#friend-handle").value.trim().replace(/^@/,"").toLowerCase();
+  const feedback=$("#friend-feedback"); feedback.classList.remove("error"); feedback.textContent="Searching…";
+  try{
+    const q=query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1));
+    const found=await getDocs(q);
+    if(found.empty) throw new Error("No user found with that handle.");
+    const target=found.docs[0].data();
+    if(target.uid===currentUser.uid) throw new Error("You cannot add yourself.");
+    const friendRef=doc(db,"users",currentUser.uid,"friends",target.uid);
+    if((await getDoc(friendRef)).exists()) throw new Error("You are already friends.");
+    const requestId=currentUser.uid+"_"+target.uid;
+    const reverseId=target.uid+"_"+currentUser.uid;
+    if((await getDoc(doc(db,"friendRequests",reverseId))).exists()) throw new Error("This person has already sent you a request. Check Requests.");
+    await setDoc(doc(db,"friendRequests",requestId),{fromUid:currentUser.uid,toUid:target.uid,status:"pending",createdAt:serverTimestamp()});
+    feedback.textContent="Friend request sent to @"+target.handle+"!";
+  }catch(err){feedback.textContent=err.message;feedback.classList.add("error");}
+}
+async function acceptRequest(requestId, fromUid) {
+  try{
+    const batch=writeBatch(db);
+    batch.update(doc(db,"friendRequests",requestId),{status:"accepted",respondedAt:serverTimestamp()});
+    batch.set(doc(db,"users",currentUser.uid,"friends",fromUid),{since:serverTimestamp()});
+    batch.set(doc(db,"users",fromUid,"friends",currentUser.uid),{since:serverTimestamp()});
+    await batch.commit(); toast("Friend added!");
+  }catch(err){toast("Could not accept request: "+err.message);}
+}
+async function createGroup() {
+  const name=$("#group-name").value.trim(), raw=$("#group-members").value.trim();
+  const feedback=$("#group-feedback"); feedback.classList.remove("error");
+  if(!name){feedback.textContent="Please enter a group name.";feedback.classList.add("error");return;}
+  feedback.textContent="Creating group…";
+  try{
+    const members=new Set([currentUser.uid]);
+    if(raw){
+      const handles=raw.split(",").map(s=>s.trim().replace(/^@/,"").toLowerCase()).filter(Boolean);
+      for(const handle of handles){
+        const q=query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1));
+        const result=await getDocs(q);
+        if(result.empty) throw new Error("Could not find @"+handle);
+        const uid=result.docs[0].data().uid;
+        if(uid!==currentUser.uid) members.add(uid);
+      }
+    }
+    const memberArray=[...members];
+    const memberNames={}; memberNames[currentUser.uid]=myProfile.displayName;
+    for(const uid of memberArray.filter(x=>x!==currentUser.uid)){const p=await getDoc(doc(db,"publicProfiles",uid));memberNames[uid]=p.exists()?p.data().displayName:"Member";}
+    const ref=await addDoc(collection(db,"chats"),{name,members:memberArray,isGroup:true,memberNames,createdBy:currentUser.uid,admins:[currentUser.uid],createdAt:serverTimestamp(),updatedAt:serverTimestamp(),lastMessage:"Group created"});
+    $("#group-dialog").close(); $("#group-name").value="";$("#group-members").value="";
+    showView("groups"); toast("Group created!"); await openChat(ref.id,{id:ref.id,name,isGroup:true,members:memberArray});
+  }catch(err){feedback.textContent=err.message;feedback.classList.add("error");}
+}
+
+$("#logout-btn").addEventListener("click",()=>signOut(auth).then(()=>window.location.href="./").catch(e=>toast(e.message)));
+document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
+$("#find-friend-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
+$("#welcome-add-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
+$("#send-request-btn").addEventListener("click",sendFriendRequest);
+$("#new-group-btn").addEventListener("click",()=>$("#group-dialog").showModal());
+$("#create-group-btn").addEventListener("click",createGroup);
+$("#search-input").addEventListener("input",e=>{
+  const term=e.target.value.trim().toLowerCase();
+  document.querySelectorAll(".person-row").forEach(row=>row.classList.toggle("hidden",!row.textContent.toLowerCase().includes(term)));
+});
+
+onAuthStateChanged(auth,async user=>{
+  if(!user){window.location.href="./";return;}
+  currentUser=user;
+  try{
+    const profileRef=doc(db,"publicProfiles",user.uid);
+    let profileSnap=await getDoc(profileRef);
+    if(!profileSnap.exists()){
+      const base=(user.displayName||"member").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,14)||"member";
+      const handle=base+user.uid.slice(-5).toLowerCase();
+      await setDoc(profileRef,{uid:user.uid,displayName:user.displayName||"PrimeTalk member",handle,photoURL:"",bio:"",createdAt:serverTimestamp()});
+      profileSnap=await getDoc(profileRef);
+    }
+    myProfile=profileSnap.data();
+    $("#my-name").textContent=myProfile.displayName||"PrimeTalk member";
+    $("#my-handle").textContent="@"+myProfile.handle;
+    $("#my-avatar").textContent=initials(myProfile.displayName);
+    showView("chats");
+  }catch(err){showEmpty("Setup error: "+err.message+" — check Firestore rules.");}
+});
