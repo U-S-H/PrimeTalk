@@ -2,9 +2,11 @@ import { auth, db } from "./firebase.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
-  query, where, onSnapshot, serverTimestamp, limit,
+  query, where, onSnapshot, serverTimestamp, limit, orderBy,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+import { initCallFeatures, setActiveCallChat } from "./calls.js";
 
 const $ = (s) => document.querySelector(s);
 const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
@@ -112,7 +114,9 @@ async function openChat(chatId, data) {
     if(otherUid){const p=await getDoc(doc(db,"publicProfiles",otherUid));if(p.exists()){title=p.data().displayName;subtitle="@"+p.data().handle;}}
   }
   if(stopMessages) stopMessages();
-  chatPanel.innerHTML='<div class="chat-head"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small>'+safeText(subtitle)+'</small></span></div><div class="messages" id="messages"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="submit">Send ➤</button></form>';
+  const otherUid = !isGroup ? data.members?.find(uid => uid !== currentUser.uid) : null;
+  setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName});
+  chatPanel.innerHTML='<div class="chat-head"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small>'+safeText(subtitle)+'</small></span><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="submit">Send ➤</button></form>';
   const messagesEl=$("#messages");
   const q=query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","asc"),limit(100));
   stopMessages=onSnapshot(q,snap=>{
@@ -218,6 +222,7 @@ onAuthStateChanged(auth,async user=>{
     $("#my-name").textContent=myProfile.displayName||"PrimeTalk member";
     $("#my-handle").textContent="@"+myProfile.handle;
     $("#my-avatar").textContent=initials(myProfile.displayName);
+    initCallFeatures(db,user);
     showView("chats");
   }catch(err){showEmpty("Setup error: "+err.message+" — check Firestore rules.");}
 });
