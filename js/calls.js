@@ -1,12 +1,12 @@
 import {
   collection, collectionGroup, doc, addDoc, setDoc, updateDoc, onSnapshot,
-  query, where, serverTimestamp
+  query, where, serverTimestamp, getDoc
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 let dbRef, uid, activeChat = null, pc = null, localStream = null, remoteStream = null;
 let stopCall = null, stopRemoteCandidates = null, stopLocalCandidates = null, stopIncoming = null;
 let currentCallRef = null, currentCallId = null, callKind = "audio";
-let pendingIce = [];
+let pendingIce = [], ringTimer = null, ringContext = null, callStartedAt = null, callTimeout = null, micMuted = false, cameraOff = false;
 
 const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
 const byId = id => document.getElementById(id);
@@ -23,11 +23,13 @@ function ensureCallUi() {
       <h2 id="call-person">Connecting…</h2>
       <p id="call-detail" class="call-detail">Secure peer-to-peer connection</p>
       <div class="call-videos"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay muted playsinline></video></div>
-      <div class="call-actions"><button id="answer-call" class="call-answer hidden">Answer</button><button id="end-call" class="call-end">End call</button></div>
+      <div class="call-actions"><button id="answer-call" class="call-answer hidden">Answer</button><button id="mute-call" class="call-control hidden" type="button">Mute mic</button><button id="camera-call" class="call-control hidden" type="button">Camera off</button><button id="end-call" class="call-end">End call</button></div>
     </div>`;
   document.body.appendChild(overlay);
   byId("end-call").addEventListener("click", () => finishCall(true));
   byId("answer-call").addEventListener("click", answerIncoming);
+  byId("mute-call").addEventListener("click",()=>{if(!localStream)return;micMuted=!micMuted;localStream.getAudioTracks().forEach(track=>track.enabled=!micMuted);byId("mute-call").textContent=micMuted?"Unmute mic":"Mute mic";});
+  byId("camera-call").addEventListener("click",()=>{if(!localStream)return;cameraOff=!cameraOff;localStream.getVideoTracks().forEach(track=>track.enabled=!cameraOff);byId("camera-call").textContent=cameraOff?"Camera on":"Camera off";});
 }
 
 function showOverlay(name, state, incoming = false, photoURL = "") {
@@ -42,6 +44,9 @@ function showOverlay(name, state, incoming = false, photoURL = "") {
   byId("end-call").textContent = incoming ? "Decline" : "End call";
 }
 function hideOverlay() { byId("call-overlay")?.classList.add("hidden"); }
+function stopRingtone(){if(ringTimer)clearInterval(ringTimer);ringTimer=null;try{ringContext?.close();}catch{}ringContext=null;}
+function startRingtone(){stopRingtone();try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(!AudioCtx)return;ringContext=new AudioCtx();const beep=()=>{if(!ringContext||ringContext.state!=="running")return;const osc=ringContext.createOscillator(),gain=ringContext.createGain();osc.frequency.value=740;gain.gain.setValueAtTime(.0001,ringContext.currentTime);gain.gain.exponentialRampToValueAtTime(.12,ringContext.currentTime+.04);gain.gain.exponentialRampToValueAtTime(.0001,ringContext.currentTime+.35);osc.connect(gain);gain.connect(ringContext.destination);osc.start();osc.stop(ringContext.currentTime+.36);};beep();ringTimer=setInterval(beep,1300);}catch{}}
+function showCallControls(kind){byId("mute-call").classList.remove("hidden");byId("camera-call").classList.toggle("hidden",kind!=="video");micMuted=false;cameraOff=false;byId("mute-call").textContent="Mute mic";byId("camera-call").textContent="Camera off";}
 function stopListeners() {
   stopCall?.(); stopRemoteCandidates?.(); stopLocalCandidates?.();
   stopCall = stopRemoteCandidates = stopLocalCandidates = null;
@@ -83,6 +88,7 @@ async function startCall(kind) {
     const otherUid = activeChat.otherUid;
     if (!otherUid) throw new Error("Could not identify the other participant.");
     showOverlay(activeChat.name, kind === "video" ? "VIDEO CALL · RINGING" : "VOICE CALL · RINGING");
+    startRingtone();callStartedAt=null;clearTimeout(callTimeout);callTimeout=setTimeout(()=>{if(currentCallRef)finishCall(true);},45000);
     setupPeer(); await addLocalTracks(kind);
     const callRef = doc(collection(dbRef, "chats", activeChat.chatId, "calls"));
     currentCallRef = callRef; currentCallId = callRef.id;
@@ -101,6 +107,7 @@ async function startCall(kind) {
       const data = snap.data();
       if (!data) return;
       if (data.answer && !pc.currentRemoteDescription) {
+        stopRingtone();clearTimeout(callTimeout);callStartedAt=Date.now();showCallControls(kind);
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
         await flushRemoteCandidates();
         byId("call-state").textContent = kind.toUpperCase() + " CALL · CONNECTING";
@@ -118,6 +125,7 @@ async function answerIncoming() {
     await addLocalTracks(callKind);
     const callSnap = await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js").then(m => m.getDoc(currentCallRef));
     const data = callSnap.data();
+    stopRingtone();clearTimeout(callTimeout);callStartedAt=Date.now();
     await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
     await flushRemoteCandidates();
     const answer = await pc.createAnswer();
@@ -125,7 +133,7 @@ async function answerIncoming() {
     pc.onicecandidate = e => { if (e.candidate) addDoc(candidates, e.candidate.toJSON()); };
     await pc.setLocalDescription(answer);
     await updateDoc(currentCallRef, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" });
-    byId("call-state").textContent = callKind.toUpperCase() + " CALL · CONNECTING";
+    byId("call-state").textContent = callKind.toUpperCase() + " CALL · CONNECTING";showCallControls(callKind);
     byId("answer-call").classList.add("hidden"); byId("end-call").textContent = "End call";
     stopRemoteCandidates = onSnapshot(collection(currentCallRef, "callerCandidates"), snap => snap.docChanges().forEach(change => {
       if (change.type === "added") addRemoteCandidate(change.doc.data());
@@ -134,14 +142,14 @@ async function answerIncoming() {
 }
 async function finishCall(notify) {
   const ref = currentCallRef;
-  stopListeners();
-  try { if (notify && ref) await updateDoc(ref, { status: "ended", endedAt: serverTimestamp() }); } catch {}
+  stopListeners();stopRingtone();clearTimeout(callTimeout);
+  try { if (notify && ref) await updateDoc(ref, { status: "ended", endedAt: serverTimestamp(), durationSeconds:callStartedAt?Math.max(0,Math.round((Date.now()-callStartedAt)/1000)):0 }); } catch {}
   pendingIce = [];
   localStream?.getTracks().forEach(t => t.stop()); localStream = null;
   pc?.close(); pc = null; remoteStream = null;
   if (byId("remote-video")) byId("remote-video").srcObject = null;
   if (byId("local-video")) byId("local-video").srcObject = null;
-  currentCallRef = null; currentCallId = null; hideOverlay();
+  currentCallRef = null; currentCallId = null;callStartedAt=null;byId("mute-call")?.classList.add("hidden");byId("camera-call")?.classList.add("hidden");hideOverlay();
 }
 export function initCallFeatures(db, user) {
   dbRef = db; uid = user.uid; ensureCallUi();
@@ -158,11 +166,12 @@ export function initCallFeatures(db, user) {
     currentCallRef = callDoc.ref; currentCallId = callDoc.id; callKind = data.kind || "audio";
     setupPeer();
     showOverlay(data.callerName || "PrimeTalk member", "INCOMING " + callKind.toUpperCase() + " CALL", true);
+    startRingtone();clearTimeout(callTimeout);callTimeout=setTimeout(()=>{if(currentCallRef?.id===callDoc.id)finishCall(true);},45000);
     stopCall = onSnapshot(callDoc.ref, s => { if (!s.exists() || s.data().status === "ended") finishCall(false); });
     stopLocalCandidates = onSnapshot(collection(callDoc.ref, "callerCandidates"), s => s.docChanges().forEach(change => {
       if (change.type === "added") addRemoteCandidate(change.doc.data());
     }));
-    import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js").then(async m=>{const p=await m.getDoc(doc(dbRef,"publicProfiles",data.callerUid));if(p.exists()&&currentCallRef?.id===callDoc.id){const profile=p.data();showOverlay(profile.displayName||data.callerName,"INCOMING "+callKind.toUpperCase()+" CALL",true,profile.photoURL||"");}}).catch(()=>{});
+    getDoc(doc(dbRef,"publicProfiles",data.callerUid)).then(async p=>{if(p.exists()&&currentCallRef?.id===callDoc.id){const profile=p.data();showOverlay(profile.displayName||data.callerName,"INCOMING "+callKind.toUpperCase()+" CALL",true,profile.photoURL||"");}}).catch(()=>{});
   }, err => console.warn("Incoming call listener:", err));
 }
 export function setActiveCallChat(chat) { activeChat = chat; }
