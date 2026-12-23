@@ -2299,7 +2299,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update, query, limitToLast, orderByChild, equalTo } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
     import { getFirestore, collection, getDocs, doc, setDoc, query as firestoreQuery, orderBy, startAt, endAt, limit as firestoreLimit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -2453,11 +2453,9 @@
     let pendingRemoteCandidates = [];
     let remoteCandidateKeys = new Set();
     let typingTimeout = null;
-    let callQualityTimer = null;
     let isCallMuted = false;
     let isCallCamOff = false;
     let facingModeCurrent = "user";
-    let isScreenSharing = false;
     let deferredPwaPrompt = null;
 
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -5911,19 +5909,30 @@
 
     function listenForWebRTCCalls() {
       if (!currentUser || isDemoMode) return;
-      listenAppValue(ref(db, "calls"), snap => {
-        const calls = snap.val();
-        if (!calls) return;
-        Object.entries(calls).forEach(([callId, call]) => {
-          if (callId === activeCallId && call.callerUid === currentUser.uid && (call.status === "ended" || call.status === "rejected")) {
-            showToast(call.status === "rejected" ? "Call declined." : "Call ended.", "info");
-            endWebRTCCall(false);
-          }
-          if (call.receiverUid === currentUser.uid && call.status === "ringing") {
-            incomingCallData = { callId, ...call };
-            document.getElementById("incoming-caller-title").innerText = `${call.callerName} is calling (${call.callType})...`;
-            openModal("incoming-call-modal");
-          }
+      const uid = currentUser.uid;
+      const incomingCallsQuery = query(ref(db, "calls"), orderByChild("receiverUid"), equalTo(uid));
+      const outgoingCallsQuery = query(ref(db, "calls"), orderByChild("callerUid"), equalTo(uid));
+
+      listenAppValue(incomingCallsQuery, snap => {
+        snap.forEach(callSnap => {
+          const callId = callSnap.key;
+          const call = callSnap.val() || {};
+          if (call.status !== "ringing" || callId === activeCallId) return;
+          if (incomingCallData?.callId === callId) return;
+          incomingCallData = { callId, ...call };
+          const title = document.getElementById("incoming-caller-title");
+          if (title) title.innerText = `${call.callerName || "Someone"} is calling (${call.callType || "audio"})...`;
+          openModal("incoming-call-modal");
+        });
+      });
+
+      listenAppValue(outgoingCallsQuery, snap => {
+        snap.forEach(callSnap => {
+          const callId = callSnap.key;
+          const call = callSnap.val() || {};
+          if (callId !== activeCallId || !["ended", "rejected"].includes(call.status)) return;
+          showToast(call.status === "rejected" ? "Call declined." : "Call ended.", "info");
+          endWebRTCCall(false);
         });
       });
     }
@@ -6000,7 +6009,6 @@
       overlay.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; width:100%; gap:10px; flex-wrap:wrap;">
           <h3><i class="fa-solid fa-headset"></i> ${escapeHTML(contactName)}</h3>
-          <span id="call-quality-indicator" class="call-quality-badge"><i class="fa-solid fa-signal"></i> HD</span>
         </div>
         ${mediaArea}
         <div class="call-controls">
@@ -6008,35 +6016,12 @@
           ${callType === "video" ? `
             <button type="button" class="btn btn-sm" id="toggle-cam-btn" style="background:var(--card-bg); border:1px solid var(--border-color); padding:11px 15px;" onclick="toggleCallCamera()"><i class="fa-solid fa-video"></i> Cam</button>
             <button type="button" class="btn btn-sm" id="flip-cam-btn" style="background:var(--card-bg); border:1px solid var(--border-color); padding:11px 15px;" onclick="flipCallCamera()"><i class="fa-solid fa-camera-rotate"></i> Flip</button>
-            <button type="button" class="btn btn-sm" id="screen-share-btn" style="background:#3b82f6; padding:11px 15px;" onclick="toggleScreenShare()"><i class="fa-solid fa-display"></i> Share Screen</button>
           ` : ""}
           <button type="button" class="btn btn-danger" style="width:56px; height:56px; border-radius:50%; font-size:1.25rem;" onclick="endWebRTCCall()"><i class="fa-solid fa-phone-slash"></i></button>
         </div>`;
       document.body.appendChild(overlay);
-      startCallQualityMonitor();
     }
 
-    function startCallQualityMonitor() {
-      clearInterval(callQualityTimer);
-      callQualityTimer = setInterval(async () => {
-        const badge = document.getElementById("call-quality-indicator");
-        if (!badge) return;
-        if (!peerConnection) { badge.innerHTML = '<i class="fa-solid fa-signal"></i> HD Preview'; return; }
-        try {
-          const stats = await peerConnection.getStats();
-          let rtt = null;
-          stats.forEach(rep => {
-            if (rep.type === "candidate-pair" && rep.nominated && typeof rep.currentRoundTripTime === "number") {
-              rtt = Math.round(rep.currentRoundTripTime * 1000);
-            }
-          });
-          if (rtt === null) badge.innerHTML = '<i class="fa-solid fa-signal"></i> HD Active';
-          else if (rtt < 120) badge.innerHTML = `<i class="fa-solid fa-signal"></i> HD (${rtt}ms)`;
-          else if (rtt < 280) badge.innerHTML = `<i class="fa-solid fa-signal"></i> Good (${rtt}ms)`;
-          else badge.innerHTML = `<i class="fa-solid fa-signal"></i> Weak (${rtt}ms)`;
-        } catch (e) {}
-      }, 2500);
-    }
 
     window.toggleCallMute = function() {
       if (!localStream) return;
@@ -6055,7 +6040,7 @@
     };
 
     window.flipCallCamera = async function() {
-      if (!localStream || isScreenSharing) return;
+      if (!localStream) return;
       facingModeCurrent = facingModeCurrent === "user" ? "environment" : "user";
       try {
         const newStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingModeCurrent }, audio: false });
@@ -6075,41 +6060,6 @@
       }
     };
 
-    window.toggleScreenShare = async function() {
-      const btn = document.getElementById("screen-share-btn");
-      if (!isScreenSharing) {
-        try {
-          const displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
-          const screenTrack = displayStream.getVideoTracks()[0];
-          if (peerConnection) {
-            const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === "video");
-            if (sender) await sender.replaceTrack(screenTrack);
-          }
-          const vid = document.getElementById("webrtc-local-video");
-          if (vid) vid.srcObject = displayStream;
-          isScreenSharing = true;
-          if (btn) btn.innerHTML = '<i class="fa-solid fa-stop"></i> Stop Share';
-          screenTrack.onended = () => { if (isScreenSharing) toggleScreenShare(); };
-          showToast("Screen sharing started.");
-        } catch (e) {
-          showToast("Screen sharing cancelled.", "warn");
-        }
-      } else {
-        try {
-          const camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingModeCurrent }, audio: false });
-          const camTrack = camStream.getVideoTracks()[0];
-          if (peerConnection) {
-            const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === "video");
-            if (sender) await sender.replaceTrack(camTrack);
-          }
-          const vid = document.getElementById("webrtc-local-video");
-          if (vid && localStream) vid.srcObject = localStream;
-        } catch (e) {}
-        isScreenSharing = false;
-        if (btn) btn.innerHTML = '<i class="fa-solid fa-display"></i> Share Screen';
-        showToast("Screen sharing stopped.");
-      }
-    };
 
     window.endWebRTCCall = function(notifyPeer = true) {
       const endingCallId = activeCallId;
@@ -6119,11 +6069,9 @@
       }
       pendingRemoteCandidates = [];
       remoteCandidateKeys.clear();
-      clearInterval(callQualityTimer);
       clearActiveCallSubscriptions();
       isCallMuted = false;
       isCallCamOff = false;
-      isScreenSharing = false;
       if (localStream) localStream.getTracks().forEach(t => t.stop());
       if (peerConnection) peerConnection.close();
       peerConnection = null;
