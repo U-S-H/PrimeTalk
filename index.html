@@ -3723,6 +3723,44 @@
       if (!userScrolledUp) box.scrollTop = box.scrollHeight;
     }
 
+    window.scrollMessagesToBottom = function(smooth = true) {
+      const box = document.getElementById("messages-container");
+      if (!box) return;
+      box.scrollTo({ top: box.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+      document.getElementById("jump-to-latest-btn")?.classList.add("hidden");
+    };
+
+    window.closeActiveChat = function() {
+      activeChatOpenToken++;
+      clearActiveChatSubscriptions();
+      activeChatRoom = null;
+      document.getElementById("chat-screen-pane")?.classList.add("hidden");
+    };
+
+    window.handleTypingInput = function() {
+      // Text entry only: no typing-status writes or extra realtime listeners.
+    };
+
+    window.handleKeyPress = event => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        window.sendMessage();
+      }
+    };
+
+    window.sendMessage = async function() {
+      const input = document.getElementById("message-input");
+      const text = input?.value.trim() || "";
+      if (!text || !activeChatRoom || isTextMessageSending) return;
+      isTextMessageSending = true;
+      try {
+        const delivered = await sendMsgPayload({ text, type: "text" });
+        if (delivered && input && input.value.trim() === text) input.value = "";
+      } finally {
+        isTextMessageSending = false;
+      }
+    };
+
     window.openThreadDrawer = function(roomId, msgKey, endpoint, senderName, text) {
       activeThreadRoomId = roomId;
       activeThreadMsgKey = msgKey;
