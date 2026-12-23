@@ -9,9 +9,10 @@ PrimeTalk is a responsive, dark-blue social messaging web app built with vanilla
 - Real-time private text conversations
 - Friend requests and friend list
 - Create group conversations and invite members by handle
+- One-to-one voice and video call interface using WebRTC, with incoming-call prompt and call controls
 - Responsive desktop and mobile dashboard
 
-Voice/video calling, media uploads, push notifications, profile editing, moderation tools and production hardening are not implemented yet.
+Voice/video calling is an early implementation: group calls, TURN relay configuration, media uploads, push notifications, profile editing, moderation tools and production hardening are not implemented yet.
 
 ## Firebase setup
 
@@ -27,6 +28,7 @@ The app uses Firestore collections:
 - `friendRequests/{fromUid_toUid}` — friend requests
 - `users/{uid}/friends/{friendUid}` — accepted friend links
 - `chats/{chatId}` and `chats/{chatId}/messages/{messageId}` — conversations
+- `chats/{chatId}/calls/{callId}` — WebRTC call offers/answers and `callerCandidates` / `calleeCandidates` subcollections
 
 ## Run locally
 
@@ -38,4 +40,4 @@ In the repository, open **Settings → Pages**, choose **Deploy from a branch**,
 
 ## Important
 
-This is an early MVP, not a production-ready messenger. Review Firestore rules and abuse prevention before inviting public users. Browser-local storage is not a reliable shared media backend. Voice/video calls require a signaling layer and STUN/TURN connectivity; they are a separate implementation phase.
+This is an early MVP, not a production-ready messenger. Review Firestore rules and abuse prevention before inviting public users. Browser-local storage is not a reliable shared media backend. Voice/video calling uses Firestore for signaling and public STUN servers for initial connectivity. Some networks require a TURN relay; configure a trusted TURN service for more reliable real-world calling. Calls need HTTPS (GitHub Pages provides it) and microphone/camera permissions. Re-publish `firestore.rules` after updates so call signaling is allowed.
