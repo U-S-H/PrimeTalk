@@ -395,6 +395,7 @@
       z-index: 3;
     }
     .offline-dot { background: var(--text-muted); }
+    .presence-unknown { visibility: hidden; }
 
     .empty-state-box {
       text-align: center;
@@ -2471,6 +2472,8 @@
 
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
     const chatRoomListeners = new Set();
+    // Membership is verified once per signed-in session; RTDB rules still authorize every message write.
+    const verifiedDirectMemberships = new Set();
     const chatStateMap = new Map();
     let directChatsLoadToken = 0;
     // Keep only the active chat screen subscriptions alive; Firebase returns an unsubscribe function.
@@ -2499,6 +2502,7 @@
       activeCallUnsubscribers.splice(0).forEach(unsubscribe => { try { unsubscribe(); } catch (e) {} });
     }
     function clearSessionListeners() {
+      verifiedDirectMemberships.clear();
       clearAppValueListeners();
       clearActiveChatSubscriptions();
       clearActiveCallSubscriptions();
@@ -3193,14 +3197,19 @@
     function setupPresence() {
       if (!currentUser || isDemoMode) return;
       const myStatusRef = ref(db, `status/${currentUser.uid}`);
-      listenAppValue(ref(db, ".info/connected"), snap => {
+      let presenceSetupToken = 0;
+      listenAppValue(ref(db, ".info/connected"), async snap => {
+        const token = ++presenceSetupToken;
         databaseConnected = snap.val() === true;
         updateSystemHealthBadge();
-        if (databaseConnected) {
-          set(myStatusRef, { state: "online", lastChanged: serverTimestamp() })
-            .catch(error => console.warn("PrimeTalk presence update failed:", error));
-          onDisconnect(myStatusRef).set({ state: "offline", lastChanged: serverTimestamp() })
-            .catch(error => console.warn("PrimeTalk offline presence registration failed:", error));
+        if (!databaseConnected) return;
+        try {
+          // Register the disconnect cleanup before publishing online, preventing a stale online state.
+          await onDisconnect(myStatusRef).set({ state: "offline", lastChanged: serverTimestamp() });
+          if (token !== presenceSetupToken || !databaseConnected || !currentUser) return;
+          await set(myStatusRef, { state: "online", lastChanged: serverTimestamp() });
+        } catch (error) {
+          console.warn("PrimeTalk presence setup failed:", error);
         }
       });
     }
@@ -3508,7 +3517,7 @@
             ...item,
             isGroup,
             badgesHtml: item.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' + ` <span class="vip-level-badge">LVL ${Number(item.vipLevel || 1)}</span>` + (item.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "") : "",
-            isOnline: false,
+            isOnline: null,
             unread: Math.max(0, Number(item.unread || 0))
           });
         });
@@ -3557,7 +3566,7 @@
             </div>`;
         }
         const fAvatar = safeAvatarHtml(item.avatar, item.name);
-        const onlineClass = item.isOnline ? "" : "offline-dot";
+        const onlineClass = item.isOnline === null || item.isOnline === undefined ? "presence-unknown" : (item.isOnline ? "" : "offline-dot");
         return `
           <div class="chat-item" role="button" tabindex="0" onclick="openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, false)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openActiveChat(${jsStringArg(item.id)}, ${jsStringArg(item.name)}, false)}">
             <div class="avatar-container ${safeVipFrame(item.vipFrame)}">
@@ -3707,7 +3716,10 @@
               if (target) {
                 target.isOnline = Boolean(sSnap.val() && sSnap.val().state === "online");
                 const dot = document.getElementById(`chat-dot-${c.uid}`);
-                if (dot) dot.classList.toggle("offline-dot", !target.isOnline);
+                if (dot) {
+                  dot.classList.remove("presence-unknown");
+                  dot.classList.toggle("offline-dot", !target.isOnline);
+                }
               }
             });
           }
@@ -4400,6 +4412,8 @@
     async function ensureDirectChatMembership(roomId, peerUid) {
       const uid = currentUser?.uid;
       if (!uid || !peerUid || uid === peerUid) throw new Error("Invalid direct-chat participants.");
+      const membershipKey = `${uid}:${roomId}:${peerUid}`;
+      if (verifiedDirectMemberships.has(membershipKey)) return;
       // Existing rules permit a user to read their own accepted contact and
       // create only their own canonical membership entry for that contact.
       const acceptedSnap = await primeTalkDbRead(
@@ -4417,6 +4431,7 @@
       if (!verifiedSnap.exists() || verifiedSnap.val() !== peerUid) {
         throw new Error("Firebase did not confirm direct-chat membership.");
       }
+      verifiedDirectMemberships.add(membershipKey);
     }
 
     async function sendMsgPayload(payload) {
