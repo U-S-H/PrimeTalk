@@ -2,19 +2,17 @@
   "background_color": "#0b141a",
   "dir": "ltr",
   "display": "standalone",
-  "name": "PrimeTalk Enterprise",
+  "name": "PrimeTalk",
   "orientation": "any",
   "scope": "/PrimeTalk/",
   "short_name": "PrimeTalk",
   "start_url": "/PrimeTalk/",
   "theme_color": "#0b141a",
-  "id": "primetalk.enterprise",
-  "description": "PrimeTalk Enterprise messaging and video conferencing platform by Prime Solutions.",
+  "id": "primetalk",
+  "description": "PrimeTalk realtime one-to-one messaging and audio/video calling.",
   "lang": "en",
   "categories": [
-    "business",
-    "communication",
-    "productivity"
+    "communication"
   ],
   "icons": [
     {
@@ -26,32 +24,6 @@
       "src": "512.png",
       "sizes": "512x512",
       "type": "image/png"
-    }
-  ],
-  "shortcuts": [
-    {
-      "name": "Start Video Meeting",
-      "short_name": "Meeting",
-      "description": "Quickly start an enterprise video conference",
-      "url": "/PrimeTalk/#meeting",
-      "icons": [
-        {
-          "src": "192.png",
-          "sizes": "192x192"
-        }
-      ]
-    },
-    {
-      "name": "View Chats",
-      "short_name": "Chats",
-      "description": "Open your chats",
-      "url": "/PrimeTalk/#chats",
-      "icons": [
-        {
-          "src": "192.png",
-          "sizes": "192x192"
-        }
-      ]
     }
   ]
 }
