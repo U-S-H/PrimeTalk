@@ -105,7 +105,10 @@ service cloud.firestore {
             && request.resource.data.text.size() <= 4000)
           || (request.resource.data.type == 'audio'
             && request.resource.data.audioDataUrl is string
-            && request.resource.data.audioDataUrl.size() <= 650000));
+            && request.resource.data.audioDataUrl.size() <= 650000)
+          || (request.resource.data.type == 'image'
+            && request.resource.data.imageDataUrl is string
+            && request.resource.data.imageDataUrl.size() <= 450000));
         allow update, delete: if false;
       }
     }
