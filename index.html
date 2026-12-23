@@ -1844,7 +1844,9 @@
       
       
 
+      <div id="reply-preview-container" class="hidden" style="padding:6px 12px;font-size:.78rem;color:var(--text-muted);"><span id="reply-quote-text"></span><button type="button" onclick="cancelReply()" aria-label="Cancel reply">×</button></div>
       <div class="chat-input-bar">
+        <label class="header-action-btn" title="Send photo/video" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"><i class="fa-solid fa-paperclip"></i><input type="file" accept="image/*,video/*" style="display:none" onchange="handleFileSelected(event, 'media')" /></label>
 
 
         <input type="text" class="input-field" id="message-input" placeholder="Message..." oninput="handleTypingInput()" onkeypress="handleKeyPress(event)" />
@@ -2188,7 +2190,7 @@
       document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
       document.getElementById(`pane-${tabName}`)?.classList.remove("hidden");
       document.getElementById(`nav-${tabName}`)?.classList.add("active");
-
+      if (tabName === "contacts") window.renderContactsPane?.();
     };
 
     window.showWelcomePage = function() {
@@ -3208,6 +3210,16 @@
       });
     }
 
+        window.renderContactsPane = function() {
+      const box=document.getElementById("contacts-list-container"); if(!box)return;
+      const contacts=[...chatStateMap.values()].filter(item=>item && !item.isGroup); box.innerHTML="";
+      if(!contacts.length){box.innerHTML='<div class="empty-state-box">No contacts yet. Use Add Friends to find people.</div>';return;}
+      contacts.forEach(contact=>{const row=document.createElement("button");row.type="button";row.className="chat-item";row.style.cssText="width:100%;text-align:left;background:transparent;border:0;color:inherit";
+        const name=document.createElement("strong");name.textContent=contact.name || "Contact";
+        const status=document.createElement("span");status.className="msg-time";status.textContent=contact.isOnline ? "Online" : "Offline";
+        row.append(name,status);row.addEventListener("click",()=>window.openActiveChat(contact.id || contact.uid,contact.name || "Contact",false));box.appendChild(row);});
+    };
+
         window.signOutUser = async function() {
       const button = document.querySelector("#pane-profile .btn-danger");
       if (button) {
@@ -3781,14 +3793,26 @@
       const myUid = currentUser?.uid || "demo_user";
       keys.forEach(key => {
         const message = data[key] || {};
-        if (message.type && message.type !== "text") return;
+
         const mine = message.senderUid === myUid;
         const item = document.createElement("div");
         item.className = `message ${mine ? "outgoing" : "incoming"}`;
         const body = document.createElement("div");
         body.className = "message-text";
-        body.textContent = message.deletedAt ? "Message deleted" : String(message.text || "");
+        if (message.replyTo?.text) { const quote=document.createElement("div"); quote.className="reply-quote"; quote.textContent=(message.replyTo.senderName || "Reply")+": "+message.replyTo.text; item.appendChild(quote); }
+        if (message.deletedAt) body.textContent = "Message deleted";
+        else if (message.type === "image" && message.mediaUrl) { const img=document.createElement("img"); img.src=safeMediaUrl(message.mediaUrl,"image"); img.alt=message.fileName || "Shared photo"; img.loading="lazy"; img.style.cssText="max-width:min(240px,65vw);max-height:320px;border-radius:12px;display:block"; img.addEventListener("click",()=>window.openMediaLightbox(message.mediaUrl)); body.appendChild(img); if(message.text){const cap=document.createElement("div");cap.textContent=message.text;body.appendChild(cap);} }
+        else if (message.type === "video" && message.mediaUrl) { const video=document.createElement("video"); video.src=safeMediaUrl(message.mediaUrl,"video"); video.controls=true; video.playsInline=true; video.style.cssText="max-width:min(240px,65vw);border-radius:12px"; body.appendChild(video); }
+        else body.textContent = String(message.text || "");
         item.appendChild(body);
+        if (!message.deletedAt && !message._pending && !message._failed) {
+          const actions=document.createElement("div"); actions.className="message-actions";
+          const reply=document.createElement("button"); reply.type="button"; reply.title="Reply"; reply.innerHTML='<i class="fa-solid fa-reply"></i>';
+          reply.addEventListener("click",()=>window.prepareReplyMessage(message.senderName || (mine ? "You" : chatName), message.text || (message.type==="image" ? "Photo" : "Video"))); actions.appendChild(reply);
+          ["❤️","😂","👍"].forEach(emoji=>{const b=document.createElement("button");b.type="button";b.textContent=emoji;b.addEventListener("click",()=>window.toggleMsgReaction(roomId,key,msgEndpoint,emoji));actions.appendChild(b);});
+          item.appendChild(actions);
+          const rx=Object.values(message.reactions || {}); if(rx.length){const summary=document.createElement("span");summary.className="msg-time";summary.textContent=[...new Set(rx)].join(" ");item.appendChild(summary);}
+        }
         const meta = document.createElement("span");
         meta.className = "msg-time";
         const time = message.timestamp ? new Date(message.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
@@ -3865,7 +3889,10 @@
         senderName: currentUserProfile?.name || "User",
         receiverUid: peerUid,
         text: String(payload?.text || ""),
-        type: "text",
+        type: payload?.type || "text",
+        mediaUrl: payload?.mediaUrl || "",
+        fileName: payload?.fileName || "",
+        replyTo: replyingToMsg ? { senderName: replyingToMsg.senderName, text: replyingToMsg.text } : null,
         timestamp: Date.now()
       };
       const messageRef = push(ref(db, endpoint));
@@ -3878,6 +3905,8 @@
         await set(messageRef, { ...message, serverTs: serverTimestamp() });
         pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
         const cache = { ...(readCachedMessages(roomId) || {}), [messageRef.key]: message };
+        replyingToMsg = null;
+        document.getElementById("reply-preview-container")?.classList.add("hidden");
         writeCachedMessages(roomId, cache);
         if (activeChatRoom?.id === peerUid) {
           renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), false, activeChatRoom.name, false);
