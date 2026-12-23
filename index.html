@@ -3662,7 +3662,13 @@
         fragment.appendChild(item);
       });
       box.appendChild(fragment);
-      if (!userScrolledUp) box.scrollTop = box.scrollHeight;
+      const jumpButton = document.getElementById("jump-to-latest-btn");
+      if (!userScrolledUp) {
+        box.scrollTop = box.scrollHeight;
+        jumpButton?.classList.add("hidden");
+      } else {
+        jumpButton?.classList.remove("hidden");
+      }
     }
 
     window.scrollMessagesToBottom = function(smooth = true) {
@@ -3770,6 +3776,8 @@
         const cache = { ...(readCachedMessages(roomId) || {}), [key]: payload };
         writeCachedMessages(roomId, cache);
         renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), false, activeChatRoom.name, false);
+        const input = document.getElementById("message-input");
+        if (input && input.value.trim() === String(pending.text || "").trim()) input.value = "";
       } catch (error) {
         let confirmed = null;
         try { confirmed = await primeTalkDbRead(get(ref(db, `${endpoint}/${pending._firebaseKey}`)), "Retry confirmation", 2500); } catch (_) {}
@@ -3779,6 +3787,8 @@
           const cache = { ...(readCachedMessages(roomId) || {}), [key]: confirmed.val() || pending };
           writeCachedMessages(roomId, cache);
           renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), false, activeChatRoom.name, false);
+          const input = document.getElementById("message-input");
+          if (input && input.value.trim() === String(pending.text || "").trim()) input.value = "";
           return;
         }
         pending._pending = false;
