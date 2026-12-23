@@ -1,1 +1,41 @@
 # PrimeTalk
+
+PrimeTalk is a responsive, dark-blue social messaging web app built with vanilla HTML, CSS and JavaScript modules, Firebase Authentication and Cloud Firestore.
+
+## Included so far
+
+- Email/password sign up and login
+- Public profile handles (generated at signup)
+- Real-time private text conversations
+- Friend requests and friend list
+- Create group conversations and invite members by handle
+- Responsive desktop and mobile dashboard
+
+Voice/video calling, media uploads, push notifications, profile editing, moderation tools and production hardening are not implemented yet.
+
+## Firebase setup
+
+1. Open the Firebase project `primetalk-a7094`.
+2. In **Authentication → Sign-in method**, enable **Email/Password**.
+3. Create a **Cloud Firestore** database.
+4. Open **Firestore Database → Rules** and publish the contents of `firestore.rules`.
+5. Keep the Firebase web config in `js/firebase.js`. Firebase web API keys identify the project; they are not admin credentials. Restrict the key in Google Cloud where practical, and never put service-account keys or private credentials in this repository.
+
+The app uses Firestore collections:
+- `users/{uid}` — private account profile
+- `publicProfiles/{uid}` — discoverable profile and public handle
+- `friendRequests/{fromUid_toUid}` — friend requests
+- `users/{uid}/friends/{friendUid}` — accepted friend links
+- `chats/{chatId}` and `chats/{chatId}/messages/{messageId}` — conversations
+
+## Run locally
+
+Because the app uses browser ES modules, serve the repository with a local static web server (not by opening the HTML file directly). For example, use VS Code Live Server or `python -m http.server 8000`, then visit `http://localhost:8000`.
+
+## GitHub Pages
+
+In the repository, open **Settings → Pages**, choose **Deploy from a branch**, select `main` and the `/ (root)` folder, then save. Once deployment finishes, GitHub will show the public site URL in that Pages section.
+
+## Important
+
+This is an early MVP, not a production-ready messenger. Review Firestore rules and abuse prevention before inviting public users. Browser-local storage is not a reliable shared media backend. Voice/video calls require a signaling layer and STUN/TURN connectivity; they are a separate implementation phase.
