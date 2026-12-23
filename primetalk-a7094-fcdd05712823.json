@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "primetalk-a7094",
+  "private_key_id": "fcdd05712823bd72022191c096e18f6e9f12687d",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCz3ZqVmAwjX9lc\nYfEY1z61GcH/Oe0/w2VCnjBcZZgAfztBNr+wkhypIyWTZtSkoDH0OduiYtMl75dE\nwNpHZkTrfan/2tvqXilnkU8GMsBksOIb7Wg3MqD10IL0eu8hi6S22AZmdBuiFBL4\nxGfP9lmhWUCfp83C86Bii6/O7DKOhdS4VOsjJ9LEMpndMFTR6Vw6H5wUBIeoBa2a\nCYempOVYc7cPvcU5nZ4KYdJN59bZFhaicx4d3cfpQw2FCE/OsFPAq6MFgw1g0jtY\nW4wjCALMARXg8VNXzeH2HbnOyoDvPsfqAeble1WnF2MfmO3zmzZDe+RxpSJylhoC\nEpHy+HPBAgMBAAECggEAD27WBvxtHDLq9FeOB5becU0UvXjDr9ss6tamaSMpc+92\nzt1q/LRIw8V5gaiK2dZJ+v3k583JdsGUTeirQgGXK8qURdkKUhWCwXlxGaPMqMcZ\nm5JXBRdxwq3BsscCkjMIbszh3bQcM9+7kf9ONgSaA7NkDV7pU48yZYo9S0iufNZ/\ni1VpjlsQB2OLDGSV0g/qFKAd6ho7UEI+LKbl39LHxCbFblvpjB8G8QokWPgZ1zoE\nicOCK4xClNyfACdtdv2/1rWjrd4+5Hmh3ZEDWvi3OKyylhgTk8Nu2yfb2bOI4Nxc\nMRTeEGo9yNdBcQbzgJpWU41kiE7s441ixjSsNTuT3QKBgQDXJAGnce51JonESiRa\niTn7de3A4roVzl3/DtdzQ8jNks+03tA4+9Yvwty4tuX7YcA54fyqsm0wyUF9DdC+\nTvlQaHrq3WM5TT06vuBmwlIec+frM30htl6+os85XblC9uSRelv8Ye9bl0hq11g2\nUspBTyfhv5wOwgH6OUo2wLFOjQKBgQDWBozWDiLBmlsLusjFzEbMyN/3P7c1W+OM\n82wlW2Xe+3vlpA6dZDXZdzFFMrHVH4vdse03ylclro8tTJMUg1AiOVBUkeIJ7D9A\nWUAacOckO4MagLfHnAn2yUl4jTrfDgAMJVNNx726En4dkOHC+RAah3eearjXTS82\nwk8gWRBXBQKBgA9330aSwnpZ0v3x9rsrsqeJyxZbNtXqiIeWIZeAACgHrjdq7b2r\nHbNBZ21AeTihxphizy/WtFMVpUfAfomwU+ycFnpcgI3WJ9jZcHjy78SQwNQAV7bc\nzeMXAZ82ReOyrKxpB8QVpogHUIWeBhGh0jjv4AYzKJ1HBa1gAR3+rMDhAoGAUhV7\nCFGtlNENYCdH/0yETuAvvZULQAS49gMaFA3EuUt8Tiuoi0a2vGvRUrfJqnKJ4wHt\nd/s7hzE2qmn28uQV5LpUi8rThXi9HYHdawaoL6Y/dvetBHpc+/BhJEIONSQaco4S\nL/+OTYHwKoi5fVymh3YzM2e88p4goIDPdhmSgb0CgYEAvapsv/PQoX6eLpAWqew/\n8OL5wY0Qy58FlVZSObZfNfT6KnDg59O+9Z7BZGCcampaD9/GkLXqU8GZAL1XImPq\nry7yM+36I9BHAoWaXS4YF2ch8QJZcDtLEAdthr5Xfyy3S9d+e6p043XOP3vXhjAd\nT2KCLlrmiIObI0bJ4mdzNAg=\n-----END PRIVATE KEY-----\n",
+  "client_email": "primetalk-call-push@primetalk-a7094.iam.gserviceaccount.com",
+  "client_id": "106447837516763366957",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/primetalk-call-push%40primetalk-a7094.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}
