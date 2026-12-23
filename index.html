@@ -3103,6 +3103,9 @@
         hidePrimeTalkSplash();
         document.getElementById("pt-welcome-screen")?.classList.add("hidden");
         currentUser = user;
+        // Publish presence as soon as Firebase Auth confirms the session.
+        // Do not wait for the separate profile read before showing this user online.
+        setupPresence();
         try {
           listenAppValue(ref(db, `bans/${user.uid}`), snap => {
             if (snap.exists() && snap.val().banned) {
@@ -3162,7 +3165,6 @@
               loadAdminDashboardData();
             }
 
-            setupPresence();
             loadChatsAndGroups();
             loadCallsHistory();
             loadIncomingRequests();
