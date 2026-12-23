@@ -130,7 +130,7 @@ async function startCall(kind) {
     await pc.setLocalDescription(offer);
     await setDoc(callRef, {
       chatId: activeChat.chatId, callerUid: uid, calleeUid: otherUid,
-      callerName: activeChat.myName || "PrimeTalk member", kind,
+      callerName: activeChat.myName || "PrimeTalk member", callerPhotoURL: activeChat.myPhotoURL || "", kind,
       offer: { type: offer.type, sdp: offer.sdp }, status: "ringing",
       createdAt: serverTimestamp()
     });
