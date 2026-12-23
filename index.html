@@ -2658,7 +2658,7 @@
           lastText: String(item.lastText || ""),
           lastTs: Number(item.lastTs || 0),
           unread: Number(item.unread || 0),
-          hasDraft: Boolean(item.hasDraft)
+
         })).filter(item => item.id && item.name && !item.isGroup).slice(0, 250);
         localStorage.setItem(CHAT_LIST_CACHE_PREFIX + uid, JSON.stringify({
           updatedAt: Date.now(),
@@ -2715,7 +2715,6 @@
       container.innerHTML = entries.map(item => {
         const badgeHtml = item.unread > 0 ? `<span class="unread-badge">${item.unread}</span>` : "";
 
-        const draftPrefix = item.hasDraft ? '<span class="draft-tag">[Draft]</span>' : "";
         const fAvatar = safeAvatarHtml(item.avatar, item.name);
         const onlineClass = item.isOnline === null || item.isOnline === undefined ? "presence-unknown" : (item.isOnline ? "" : "offline-dot");
         return `
@@ -2729,7 +2728,7 @@
             <div style="flex:1; min-width:0;">
               <div style="font-size:0.94rem; font-weight:600;">${escapeHTML(item.name)}</div>
               <div class="chat-preview-row">
-                <span class="chat-last-msg">${draftPrefix}${escapeHTML(item.lastText || "@" + item.username + " • Secure Chat")}</span>
+                <span class="chat-last-msg">${escapeHTML(item.lastText || "Start a conversation")}</span>
                 ${badgeHtml}
               </div>
             </div>
@@ -2749,7 +2748,7 @@
         const cur = chatStateMap.get(mapKey);
         if (!cur) return;
         const val = snap.val();
-        cur.hasDraft = Boolean(localStorage.getItem(`pt_draft_${roomId}`));
+
         if (!val) {
           cur.lastText = cur.isGroup ? "Secure Team Room" : `@${cur.username} • Secure Chat`;
           cur.lastTs = 0;
@@ -2865,7 +2864,7 @@
               accountType: friendData.accountType || "personal",
               badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
               isOnline: livePresenceByUid.get(c.uid) ?? existing.isOnline ?? false,
-              hasDraft: Boolean(localStorage.getItem(`pt_draft_${roomId}`))
+
             });
             // Do not delay the entire chat list for profile or membership requests.
             renderUnifiedChatsList();
@@ -2944,7 +2943,6 @@
       document.getElementById("active-chat-name").innerText = name;
       document.getElementById("active-chat-status").innerText = isGroup ? "Group Room (Tap for members & roles)" : "Last seen recently";
       const msgInput = document.getElementById("message-input");
-      if (msgInput) msgInput.value = localStorage.getItem(`pt_draft_${roomId}`) || "";
 
       if (isGroup) {
         document.getElementById("active-chat-avatar").innerHTML = '<i class="fa-solid fa-users"></i>';
