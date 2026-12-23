@@ -1,0 +1,26 @@
+import { app, db } from "./firebase.js";
+import { getMessaging, isSupported, getToken, onMessage } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js";
+import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+
+// Firebase Console → Project settings → Cloud Messaging → Web Push certificates.
+const VAPID_PUBLIC_KEY = "PASTE_YOUR_FIREBASE_WEB_PUSH_VAPID_PUBLIC_KEY_HERE";
+
+export async function enablePushNotifications(user, notify) {
+  if (!("serviceWorker" in navigator) || !("Notification" in window)) throw new Error("This browser does not support web push notifications.");
+  if (VAPID_PUBLIC_KEY.startsWith("PASTE_")) throw new Error("Add your Firebase Web Push VAPID public key in js/notifications.js first.");
+  if (!(await isSupported())) throw new Error("Firebase messaging is not supported in this browser.");
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") throw new Error("Notification permission was not granted.");
+  const registration = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
+  const messaging = getMessaging(app);
+  const token = await getToken(messaging, { vapidKey: VAPID_PUBLIC_KEY, serviceWorkerRegistration: registration });
+  if (!token) throw new Error("Could not get a push token. Please try again.");
+  const tokenId = token.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 140);
+  await setDoc(doc(db, "users", user.uid, "fcmTokens", tokenId), { token, platform: "web", updatedAt: serverTimestamp() }, { merge: true });
+  onMessage(messaging, payload => {
+    const title = payload.notification?.title || payload.data?.title || "New message on PrimeTalk";
+    const body = payload.notification?.body || payload.data?.body || "You have a new message.";
+    if (typeof notify === "function") notify(title + ": " + body);
+  });
+  return true;
+}
