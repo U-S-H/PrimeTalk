@@ -197,10 +197,14 @@ export function initCallFeatures(db, user) {
     const button = event.target.closest("[data-call-kind]");
     if (button) startCall(button.dataset.callKind);
   });
-  const incoming = query(collectionGroup(db, "calls"), where("calleeUid", "==", uid), where("status", "==", "ringing"));
+  // Keep the collection-group query to one equality filter so incoming calls do not depend on a composite index.
+  const incoming = query(collectionGroup(db, "calls"), where("calleeUid", "==", uid));
   stopIncoming = onSnapshot(incoming, snap => {
-    if (currentCallRef || !snap.docs.length) return;
-    const callDoc = snap.docs[0], data = callDoc.data();
+    if (currentCallRef) return;
+    const pendingCalls = snap.docs.filter(item => item.data()?.status === "ringing");
+    if (!pendingCalls.length) return;
+    pendingCalls.sort((a, b) => (b.data()?.createdAt?.toMillis?.() || 0) - (a.data()?.createdAt?.toMillis?.() || 0));
+    const callDoc = pendingCalls[0], data = callDoc.data();
     const path = callDoc.ref.path.split("/");
     if (path.length < 4) return;
     currentCallRef = callDoc.ref; currentCallId = callDoc.id; callKind = data.kind || "audio"; isIncomingCall = true;
@@ -212,7 +216,10 @@ export function initCallFeatures(db, user) {
       if (change.type === "added") addRemoteCandidate(change.doc.data());
     }));
     getDoc(doc(dbRef,"publicProfiles",data.callerUid)).then(async p=>{if(p.exists()&&currentCallRef?.id===callDoc.id){const profile=p.data();showOverlay(profile.displayName||data.callerName,"INCOMING "+callKind.toUpperCase()+" CALL",true,profile.photoURL||"");}}).catch(()=>{});
-  }, err => console.warn("Incoming call listener:", err));
+  }, err => {
+    console.error("Incoming call listener:", err);
+    window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "Incoming calls could not load: " + (err?.message || "Check Firestore permissions.") }));
+  });
   const missed = query(collectionGroup(db, "calls"), where("calleeUid", "==", uid), where("status", "==", "missed"));
   onSnapshot(missed, snap => {
     snap.docChanges().forEach(change => {
