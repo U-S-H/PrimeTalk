@@ -1536,7 +1536,15 @@
       .pt-splash-logo,.pt-splash-loader::after { animation:none; }
       .pt-splash-screen { transition:none; }
     }
-  </style>
+  
+    .status-bar-container{display:flex;gap:14px;overflow-x:auto;padding:10px 14px;background:var(--sidebar-bg);border-bottom:1px solid var(--border-color);}
+    .status-item{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:58px;font-size:.7rem;color:var(--text-muted);cursor:pointer;}
+    .status-item .avatar{width:48px;height:48px;border:2px solid var(--primary);border-radius:50%;display:grid;place-items:center;overflow:hidden;}
+    .message-actions{display:flex;gap:5px;align-items:center;margin-top:5px;}
+    .message-actions button{border:0;border-radius:8px;padding:3px 6px;background:var(--card-bg);color:var(--text-main);cursor:pointer;font-size:.78rem;}
+    .reply-quote{border-left:3px solid var(--primary);padding:5px 8px;margin-bottom:6px;background:var(--card-bg);border-radius:5px;font-size:.75rem;color:var(--text-muted);}
+    .pane-heading{padding:12px 16px;font-weight:600;border-bottom:1px solid var(--border-color);}
+</style>
 </head>
 <body>
   
@@ -1781,7 +1789,7 @@
       <div class="nav-item" id="nav-calls" onclick="switchNavTab(&quot;calls&quot;)"><i class="fa-solid fa-phone"></i><span>Calls</span></div>
       <div class="nav-item" id="nav-contacts" onclick="switchNavTab(&quot;contacts&quot;)"><i class="fa-solid fa-address-book"></i><span>Contacts</span></div>
       <div class="nav-item" id="nav-requests" onclick="switchNavTab('requests')"><i class="fa-solid fa-user-clock"></i><span>Requests</span></div>
-      <div class="nav-item" id="nav-search" onclick="switchNavTab('search')"><i class="fa-solid fa-user-plus"></i><span>Search</span></div>
+      <div class="nav-item" id="nav-search" onclick="switchNavTab('search')"><i class="fa-solid fa-user-plus"></i><span>Add Friends</span></div>
       
       <div class="nav-item" id="nav-profile" onclick="switchNavTab('profile')"><i class="fa-solid fa-gear"></i><span>Settings</span></div>
     </div>
@@ -2341,6 +2349,8 @@
             }
           }
           if (editProfileName) editProfileName.value = currentUserProfile.name || "";
+          const bioInput = document.getElementById("user-bio-input");
+          if (bioInput) bioInput.value = currentUserProfile.bio || "";
 
           // A failure in one optional startup task must not send a valid user
           // back to the sign-in screen or masquerade as a database profile error.
