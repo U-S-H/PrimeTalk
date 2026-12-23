@@ -4523,6 +4523,14 @@
 
       let sendStage = "message write";
       try {
+        // Ensure both direct-chat participants resolve to the same canonical room
+        // before writing. This also repairs a missing self-membership entry for
+        // previously accepted contacts, using the existing membership helper.
+        if (!room.isGroup) {
+          sendStage = "chat access verification";
+          await ensureDirectChatMembership(roomId, room.id);
+          sendStage = "message write";
+        }
         // Firebase rules remain the authority for every message write.
         const clientTs = Date.now();
         await set(newMsgRef, { ...msgObj, timestamp: clientTs, serverTs: serverTimestamp() });
