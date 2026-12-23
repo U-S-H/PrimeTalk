@@ -2456,7 +2456,6 @@
     let isCallMuted = false;
     let isCallCamOff = false;
     let facingModeCurrent = "user";
-    let isScreenSharing = false;
     let deferredPwaPrompt = null;
 
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
@@ -6041,7 +6040,7 @@
     };
 
     window.flipCallCamera = async function() {
-      if (!localStream || isScreenSharing) return;
+      if (!localStream) return;
       facingModeCurrent = facingModeCurrent === "user" ? "environment" : "user";
       try {
         const newStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingModeCurrent }, audio: false });
@@ -6073,7 +6072,6 @@
       clearActiveCallSubscriptions();
       isCallMuted = false;
       isCallCamOff = false;
-      isScreenSharing = false;
       if (localStream) localStream.getTracks().forEach(t => t.stop());
       if (peerConnection) peerConnection.close();
       peerConnection = null;
