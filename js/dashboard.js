@@ -136,10 +136,29 @@ async function openChat(chatId, data) {
   const otherUid = !isGroup ? data.members?.find(uid => uid !== currentUser.uid) : null;
   if(stopChatMeta) stopChatMeta(); if(stopPresence) stopPresence();
   setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName});
-  chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><button type="button" class="chat-profile-open" id="chat-profile-open"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span></button><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
+  chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><button type="button" class="chat-profile-open" id="chat-profile-open"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span></button><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><button type="button" id="call-history-toggle" class="call-btn" title="Call history" aria-label="Call history">◷</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
   $("#chat-back-btn")?.addEventListener("click",()=>document.querySelector(".app-shell")?.classList.remove("chat-open"));
   if(otherUid) $("#chat-profile-open")?.addEventListener("click",()=>showProfile(otherUid));
   if(chatPartnerProfile?.photoURL){const av=$("#chat-profile-open .person-avatar");av.style.backgroundImage="url("+JSON.stringify(chatPartnerProfile.photoURL)+")";av.classList.add("has-photo");av.textContent="";}
+  $("#call-history-toggle").addEventListener("click",async()=>{
+    let panel=$("#call-history-panel");
+    if(panel){panel.remove();return;}
+    panel=document.createElement("div");panel.id="call-history-panel";panel.className="call-history-panel";panel.textContent="Loading call history…";chatPanel.appendChild(panel);
+    try{
+      const history=await getDocs(query(collection(db,"chats",chatId,"calls"),orderBy("createdAt","desc"),limit(20)));
+      panel.innerHTML='<strong>Recent calls</strong>';
+      if(history.empty){const empty=document.createElement("p");empty.textContent="No calls in this conversation yet.";panel.appendChild(empty);}
+      history.docs.forEach(item=>{
+        const call=item.data(),row=document.createElement("div");row.className="call-history-row";
+        const label=call.kind==="video"?"Video call":"Voice call";
+        const state=call.status==="ringing"?"Unanswered":call.durationSeconds>0?"Completed":(call.calleeUid===currentUser.uid?"Missed":"No answer");
+        const when=call.createdAt?.toDate?call.createdAt.toDate().toLocaleString():"Recent";
+        row.textContent=(call.callerUid===currentUser.uid?"Outgoing · ":"Incoming · ")+label+" · "+state+" · "+when+(call.durationSeconds?" · "+Math.floor(call.durationSeconds/60)+"m "+(call.durationSeconds%60)+"s":"");
+        panel.appendChild(row);
+      });
+      const close=document.createElement("button");close.type="button";close.textContent="Close";close.addEventListener("click",()=>panel.remove());panel.appendChild(close);
+    }catch(err){panel.textContent="Could not load call history: "+err.message;}
+  });
   const messagesEl=$("#messages");
   const chatSearch=$("#chat-search-input");
   $("#chat-search-toggle").addEventListener("click",()=>{
