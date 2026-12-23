@@ -144,3 +144,12 @@
 .message-reactions span{padding:3px 6px;border-radius:12px;background:#ffffff18;font-size:12px}
 .reply-quote{padding:6px 8px;margin-bottom:7px;border-left:3px solid #72caff;border-radius:5px;background:#ffffff12;color:#b9dfff;font-size:10px}
 @media(max-width:680px){.message-avatar{width:25px;height:25px;flex-basis:25px}.message-body{max-width:calc(100% - 32px)}}
+
+/* Conversation search and message utility actions */
+.chat-search-input{width:min(190px,30vw);min-width:90px;padding:9px 11px;border:1px solid #315779;border-radius:9px;background:#091324;color:var(--text);font:inherit;font-size:10px;outline:0}
+.chat-search-input:focus{border-color:#4da8ff;box-shadow:0 0 0 3px #4da8ff22}
+.message-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:7px}
+.message-actions>button{border:1px solid #ffffff24;border-radius:7px;padding:4px 7px;background:#ffffff0b;color:inherit;font-size:8px;opacity:.8}
+.message-actions>button:hover{opacity:1;background:#ffffff18}
+.message.search-hidden{display:none}
+@media(max-width:680px){.chat-search-input{position:absolute;right:12px;top:65px;z-index:3;width:min(220px,60vw);font-size:12px;box-shadow:0 8px 24px #0008}.chat-head{position:relative}.message-actions>button{font-size:9px;padding:5px 8px}}
