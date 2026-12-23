@@ -2391,7 +2391,7 @@
       if (!activeChatRoom) return;
       activeMessageLimit += 60;
       showToast(`Loading up to ${activeMessageLimit} recent messages...`);
-      openActiveChat(activeChatRoom.id, activeChatRoom.name, activeChatRoom.isGroup);
+      openActiveChat(activeChatRoom.id, activeChatRoom.name, activeChatRoom.isGroup, true);
     };
 
     window.downloadMediaFile = function(url, filename = "primetalk-media") {
@@ -3784,7 +3784,8 @@
       }, 90);
     };
 
-    window.openActiveChat = async function(id, name, isGroup) {
+    window.openActiveChat = async function(id, name, isGroup, preserveMessageLimit = false) {
+      const previousRoom = activeChatRoom;
       id = String(id || "").trim();
       name = String(name || "Chat");
       if (!id) { showToast("Could not open this chat: invalid user or room.", "error"); return; }
@@ -3793,7 +3794,7 @@
       const openToken = ++activeChatOpenToken;
       clearActiveChatSubscriptions();
       activeChatRoom = { id, name, isGroup };
-      activeMessageLimit = 60;
+      if (!preserveMessageLimit || previousRoom?.id !== id || previousRoom?.isGroup !== isGroup) activeMessageLimit = 60;
       // Reveal the conversation immediately; profile metadata must never block chat entry.
       document.getElementById("chat-screen-pane")?.classList.remove("hidden");
       const messagesBox = document.getElementById("messages-container");
