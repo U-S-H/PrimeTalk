@@ -3675,6 +3675,9 @@
                 dot.classList.remove("presence-unknown");
                 dot.classList.toggle("offline-dot", !online);
               }
+              // Keep the rendered list in sync with the latest status snapshot,
+              // including online indicators for contacts that appear after hydration.
+              renderUnifiedChatsList();
             }
           });
         });
@@ -4543,8 +4546,33 @@
         if (disappearingTimerSec > 0) setTimeout(() => remove(ref(db, endpoint + "/" + newMsgRef.key)).catch(err => console.warn("Message expiry cleanup failed:", err)), disappearingTimerSec * 1000);
         return true;
       } catch (err) {
-        console.error("PrimeTalk message send failed:", err);
-        const failedPending = pendingOptimisticMsgs.get(roomId)?.get(tempKey);
+        console.error("PrimeTalk message send acknowledgement failed:", err);
+        // A rejected/late acknowledgement does not prove the write failed.
+        // First check whether the live listener already observed this exact key,
+        // then verify that same key once before showing a Retry action.
+        const pendingMap = pendingOptimisticMsgs.get(roomId);
+        if (!pendingMap?.has(tempKey)) {
+          showToast("Message sent.", "success");
+          return true;
+        }
+        let confirmedSnap = null;
+        try {
+          confirmedSnap = await primeTalkDbRead(get(newMsgRef), "Message delivery confirmation", 2500);
+        } catch (confirmError) {
+          console.warn("PrimeTalk message confirmation read was inconclusive:", confirmError);
+        }
+        if (confirmedSnap?.exists()) {
+          pendingMap.delete(tempKey);
+          const confirmedMessage = confirmedSnap.val() || msgObj;
+          const confirmedCache = { ...(readCachedMessages(roomId) || {}), [newMsgRef.key]: confirmedMessage };
+          writeCachedMessages(roomId, confirmedCache);
+          if (activeChatRoom && activeChatRoom.id === room.id && Boolean(activeChatRoom.isGroup) === Boolean(room.isGroup)) {
+            renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, confirmedCache), room.isGroup, room.name, false);
+          }
+          showToast("Message sent.", "success");
+          return true;
+        }
+        const failedPending = pendingMap.get(tempKey);
         if (failedPending) {
           failedPending._pending = false;
           failedPending._failed = true;
@@ -4588,6 +4616,27 @@
           if (input && input.value.trim() === String(pending.text || "").trim()) { input.value = ""; handleTypingInput(); cancelReply(); }
         }
       } catch (error) {
+        // Retry reuses the original Firebase key. Verify that key before marking
+        // it failed, so an acknowledgement timeout cannot create a false error
+        // or encourage a duplicate send.
+        let confirmedSnap = null;
+        try {
+          confirmedSnap = await primeTalkDbRead(get(ref(db, endpoint + "/" + pending._firebaseKey)), "Retry delivery confirmation", 2500);
+        } catch (confirmError) {
+          console.warn("PrimeTalk retry confirmation read was inconclusive:", confirmError);
+        }
+        if (confirmedSnap?.exists()) {
+          const firebaseKey = pending._firebaseKey;
+          pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
+          const confirmedMessage = confirmedSnap.val() || pending;
+          const cache = { ...(readCachedMessages(roomId) || {}), [firebaseKey]: confirmedMessage };
+          writeCachedMessages(roomId, cache);
+          if (activeChatRoom && (activeChatRoom.isGroup ? activeChatRoom.id : (currentUser.uid < activeChatRoom.id ? currentUser.uid + "_" + activeChatRoom.id : activeChatRoom.id + "_" + currentUser.uid)) === roomId) {
+            renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), isGroup, room?.name || "Chat", false);
+          }
+          showToast("Message sent.", "success");
+          return;
+        }
         pending._pending = false;
         pending._failed = true;
         pending._error = error?.message || error?.code || "Connection timeout";
