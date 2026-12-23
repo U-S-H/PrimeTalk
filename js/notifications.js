@@ -3,7 +3,7 @@ import { getMessaging, isSupported, getToken, onMessage } from "https://www.gsta
 import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 // Firebase Console → Project settings → Cloud Messaging → Web Push certificates.
-const VAPID_PUBLIC_KEY = "PASTE_YOUR_FIREBASE_WEB_PUSH_VAPID_PUBLIC_KEY_HERE";
+const VAPID_PUBLIC_KEY = "BDVHH8jd7E1j-_2v4ECUu6rqekbyS58p8mQnDVGmR9IlmQ2zKmYlFX9N1IlxHoSFgrGMuY-Jzlx8JSVXAeBsE-0";
 
 export async function enablePushNotifications(user, notify) {
   if (!("serviceWorker" in navigator) || !("Notification" in window)) throw new Error("This browser does not support web push notifications.");
