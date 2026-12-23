@@ -1,3 +1,4 @@
+import { auth } from "./firebase.js";
 import {
   collection, collectionGroup, doc, addDoc, setDoc, updateDoc, onSnapshot,
   query, where, serverTimestamp, getDoc
@@ -8,6 +9,7 @@ let stopCall = null, stopRemoteCandidates = null, stopLocalCandidates = null, st
 let currentCallRef = null, currentCallId = null, callKind = "audio";
 let pendingIce = [], ringTimer = null, ringContext = null, callStartedAt = null, callTimeout = null, micMuted = false, cameraOff = false, isIncomingCall = false;
 
+const CALL_PUSH_WORKER_URL = "https://YOUR-CLOUDFLARE-WORKER.workers.dev";
 const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
 const byId = id => document.getElementById(id);
 
@@ -134,6 +136,17 @@ async function startCall(kind) {
       offer: { type: offer.type, sdp: offer.sdp }, status: "ringing",
       createdAt: serverTimestamp()
     });
+    if (!CALL_PUSH_WORKER_URL.includes("YOUR-CLOUDFLARE-WORKER")) {
+      auth.currentUser?.getIdToken().then(idToken => fetch(CALL_PUSH_WORKER_URL, {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + idToken, "Content-Type": "application/json" },
+        body: JSON.stringify({ chatId: activeChat.chatId, callId: callRef.id, calleeUid: otherUid, kind, callerName: activeChat.myName || "PrimeTalk member", callerPhotoURL: activeChat.myPhotoURL || "" })
+      })).then(async response => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Push notification could not be sent.");
+        if (!result.sent) window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "Call started, but the other device has not enabled push alerts yet." }));
+      }).catch(error => console.warn("Incoming call push:", error));
+    }
     stopCall = onSnapshot(callRef, async snap => {
       const data = snap.data();
       if (!data) return;
