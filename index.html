@@ -2474,6 +2474,8 @@
     const chatRoomListeners = new Set();
     // Membership is verified once per signed-in session; RTDB rules still authorize every message write.
     const verifiedDirectMemberships = new Set();
+    // Accepted contacts already confirmed by the live session listener avoid a redundant per-send read.
+    const acceptedContactsSession = new Set();
     const chatStateMap = new Map();
     let directChatsLoadToken = 0;
     // Keep only the active chat screen subscriptions alive; Firebase returns an unsubscribe function.
@@ -2503,6 +2505,7 @@
     }
     function clearSessionListeners() {
       verifiedDirectMemberships.clear();
+      acceptedContactsSession.clear();
       clearAppValueListeners();
       clearActiveChatSubscriptions();
       clearActiveCallSubscriptions();
@@ -3643,6 +3646,9 @@
       // Paint the last known chat list immediately; Firebase snapshots reconcile it.
       hydrateChatListCache(sessionUid);
       listenAppValue(ref(db, `accepted_chats/${sessionUid}`), async snap => {
+        // Reuse the accepted-contact snapshot already maintained for this signed-in session.
+        acceptedContactsSession.clear();
+        Object.keys(snap.val() || {}).forEach(contactUid => acceptedContactsSession.add(String(contactUid)));
         // Keep the currently rendered contacts visible while the next snapshot is
         // hydrated. A generation token prevents slow older reads overwriting newer data.
         const loadToken = ++directChatsLoadToken;
@@ -4427,12 +4433,17 @@
       if (verifiedDirectMemberships.has(membershipKey)) return;
       // Existing rules permit a user to read their own accepted contact and
       // create only their own canonical membership entry for that contact.
-      const acceptedSnap = await primeTalkDbRead(
-        get(ref(db, `accepted_chats/${uid}/${peerUid}`)),
-        "Accepted contact verification",
-        5000
-      );
-      if (!acceptedSnap.exists()) throw new Error("This person is not in your accepted contacts.");
+      // The live accepted_chats listener already supplies this session-scoped allow-list.
+      // Fall back to a direct read only until that listener has confirmed the contact.
+      if (!acceptedContactsSession.has(peerUid)) {
+        const acceptedSnap = await primeTalkDbRead(
+          get(ref(db, `accepted_chats/${uid}/${peerUid}`)),
+          "Accepted contact verification",
+          12000
+        );
+        if (!acceptedSnap.exists()) throw new Error("This person is not in your accepted contacts.");
+        acceptedContactsSession.add(peerUid);
+      }
       const membershipRef = ref(db, `direct_chat_members/${roomId}/${uid}`);
       const memberSnap = await primeTalkDbRead(get(membershipRef), "Chat access check", 5000);
       if (!memberSnap.exists() || memberSnap.val() !== peerUid) {
