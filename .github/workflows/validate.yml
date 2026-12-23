@@ -56,7 +56,32 @@ jobs:
           }
           for label, marker in forbidden_integrations.items():
               assert marker not in lowered, f"Unexpected non-core or paid integration found: {label}"
+          required_core = [
+              "function setupPresence",
+              "function listenForWebRTCCalls",
+              "function watchActiveCallStatus",
+              "window.startWebRTCCall",
+              "window.acceptIncomingCall",
+              "window.sendMessage",
+              "async function sendMsgPayload",
+              "window.retryPendingMessage",
+              "onValue(messageRef",
+          ]
+          for marker in required_core:
+              assert marker in source, f"Core chat/call feature missing: {marker}"
+          forbidden_runtime = [
+              "setInterval(",
+              "loadStatusStories",
+              "loadCallsHistory",
+              "status-stories-bar",
+              "pane-gallery",
+              "pane-admin",
+              "reconnecting",
+              "Showing cached messages while",
+          ]
+          for marker in forbidden_runtime:
+              assert marker not in source, f"Removed feature or polling behavior returned: {marker}"
           for icon in manifest["icons"]:
               assert Path(icon["src"]).is_file(), f"Missing PWA icon: {icon['src']}"
-          print("PrimeTalk module, service worker, manifest, PWA assets and free-only integration checks passed")
+          print("PrimeTalk core chat/call, realtime, no-polling, module, service worker, manifest and integration checks passed")
           PY
