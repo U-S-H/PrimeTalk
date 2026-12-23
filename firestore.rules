@@ -72,8 +72,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Collection-group listener is queried by calleeUid, so keep this
+    // recursive rule aligned with that query for Firestore authorization.
     match /{path=**}/calls/{callId} {
-      allow read: if signedIn() && (resource.data.callerUid == request.auth.uid || resource.data.calleeUid == request.auth.uid);
+      allow read: if signedIn()
+        && resource.data.calleeUid == request.auth.uid;
     }
 
     match /chats/{chatId} {
