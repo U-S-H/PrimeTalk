@@ -1,5 +1,5 @@
 import { auth, db } from "./firebase.js";
-import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
   query, where, onSnapshot, serverTimestamp, limit, orderBy,
@@ -19,6 +19,7 @@ function toast(message) {
 }
 function safeText(value="") { return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function initials(name="P") { return name.trim().slice(0,1).toUpperCase() || "P"; }
+function compressImage(file,maxBytes=280000){return new Promise((resolve,reject)=>{if(!file.type.startsWith("image/"))return reject(new Error("Please choose an image file."));const reader=new FileReader();reader.onerror=()=>reject(new Error("Could not read image."));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error("Invalid image."));img.onload=()=>{const canvas=document.createElement("canvas");const scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);let quality=.82;const encode=()=>{const data=canvas.toDataURL("image/jpeg",quality);if(data.length>maxBytes*1.37&&quality>.35){quality-=.1;return encode();}if(data.length>maxBytes*1.37)return reject(new Error("Image too large. Choose a smaller photo."));resolve(data);};encode();};img.src=reader.result;};reader.readAsDataURL(file);});}
 function showEmpty(text) { list.innerHTML = '<div class="empty-state">'+safeText(text)+'</div>'; }
 function stopActiveListeners() { if (stopList) stopList(); stopList = null; }
 function showView(view) {
@@ -117,7 +118,7 @@ async function openChat(chatId, data) {
   const otherUid = !isGroup ? data.members?.find(uid => uid !== currentUser.uid) : null;
   if(stopChatMeta) stopChatMeta(); if(stopPresence) stopPresence();
   setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName});
-  chatPanel.innerHTML='<div class="chat-head"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
+  chatPanel.innerHTML='<div class="chat-head"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
   const messagesEl=$("#messages");
   if(otherUid) stopPresence=onSnapshot(doc(db,"presence",otherUid),snap=>{const p=snap.data(),el=$("#chat-presence");if(el)el.textContent=p?.state==="online"?"● Online":p?.lastSeen?.toDate?"Last seen "+p.lastSeen.toDate().toLocaleString():"Offline";});
   const q=query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","asc"),limit(100));
@@ -126,7 +127,7 @@ async function openChat(chatId, data) {
     snap.docs.forEach(d=>{
       const m=d.data(), el=document.createElement("div");
       el.className="message"+(m.senderId===currentUser.uid?" mine":"");
-      if(m.type==="audio" && m.audioDataUrl){const player=document.createElement("audio");player.controls=true;player.preload="none";player.src=m.audioDataUrl;el.appendChild(player);}else el.textContent=m.text || "";
+      if(m.type==="audio" && m.audioDataUrl){const player=document.createElement("audio");player.controls=true;player.preload="none";player.src=m.audioDataUrl;el.appendChild(player);}else if(m.type==="image"&&m.imageDataUrl){const image=document.createElement("img");image.src=m.imageDataUrl;image.alt="Shared image";image.loading="lazy";image.className="shared-image";el.appendChild(image);}else el.textContent=m.text || "";
       const time=document.createElement("small");
       time.textContent=m.createdAt?.toDate ? m.createdAt.toDate().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}) : "sending";
       el.appendChild(time); messagesEl.appendChild(el);
@@ -135,6 +136,8 @@ async function openChat(chatId, data) {
   },err=>toast("Message listener: "+err.message));
   const input=$("#message-input");
   input.addEventListener("input",()=>{updateDoc(doc(db,"chats",chatId),{["typing."+currentUser.uid]:true}).catch(()=>{});clearTimeout(typingTimer);typingTimer=setTimeout(()=>updateDoc(doc(db,"chats",chatId),{["typing."+currentUser.uid]:false}).catch(()=>{}),1400);});
+  $("#attach-btn").addEventListener("click",()=>$("#image-file").click());
+  $("#image-file").addEventListener("change",async e=>{const file=e.target.files[0];if(!file)return;try{const imageDataUrl=await compressImage(file);await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,type:"image",imageDataUrl,createdAt:serverTimestamp()});await updateDoc(doc(db,"chats",chatId),{lastMessage:"📷 Image",updatedAt:serverTimestamp()});toast("Image sent!");}catch(err){toast(err.message);}finally{e.target.value="";}});
   const recordBtn=$("#record-btn");
   recordBtn.addEventListener("click",async()=>{
     if(recorder?.state==="recording"){recorder.stop();recordBtn.textContent="🎙";return;}
@@ -215,6 +218,8 @@ async function createGroup() {
   }catch(err){feedback.textContent=err.message;feedback.classList.add("error");}
 }
 
+$("#profile-edit-btn").addEventListener("click",()=>{$("#profile-name").value=myProfile?.displayName||"";$("#profile-bio").value=myProfile?.bio||"";$("#profile-avatar-file").value="";$("#profile-feedback").textContent="";$("#profile-dialog").showModal();});
+$("#save-profile-btn").addEventListener("click",async()=>{const feedback=$("#profile-feedback"),displayName=$("#profile-name").value.trim(),bio=$("#profile-bio").value.trim(),file=$("#profile-avatar-file").files[0];if(!displayName){feedback.textContent="Please enter a display name.";return;}feedback.textContent="Saving…";try{let photoURL=myProfile.photoURL||"";if(file)photoURL=await compressImage(file);await updateDoc(doc(db,"publicProfiles",currentUser.uid),{displayName,bio,photoURL});await updateProfile(currentUser,{displayName,photoURL});myProfile={...myProfile,displayName,bio,photoURL};$("#my-name").textContent=displayName;$("#my-avatar").textContent=photoURL?"":initials(displayName);$("#my-avatar").style.backgroundImage=photoURL?"url("+JSON.stringify(photoURL)+")":"";$("#my-avatar").style.backgroundSize="cover";$("#profile-dialog").close();toast("Profile updated!");}catch(err){feedback.textContent=err.message;}});
 $("#logout-btn").addEventListener("click",async()=>{try{await setDoc(doc(db,"presence",currentUser.uid),{uid:currentUser.uid,state:"offline",lastSeen:serverTimestamp()},{merge:true});await signOut(auth);window.location.href="./";}catch(e){toast(e.message);}});
 document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 $("#find-friend-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
@@ -243,6 +248,7 @@ onAuthStateChanged(auth,async user=>{
     $("#my-name").textContent=myProfile.displayName||"PrimeTalk member";
     $("#my-handle").textContent="@"+myProfile.handle;
     $("#my-avatar").textContent=initials(myProfile.displayName);
+    if(myProfile.photoURL){$("#my-avatar").style.backgroundImage="url("+JSON.stringify(myProfile.photoURL)+")";$("#my-avatar").style.backgroundSize="cover";$("#my-avatar").textContent="";}
     await setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true});
     window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
     initCallFeatures(db,user);
