@@ -14,9 +14,10 @@ PrimeTalk is a responsive, dark-blue social messaging web app built with vanilla
 - Live typing indicator and basic online/offline presence
 - Editable public profile (display name, bio and compressed profile photo)
 - Compressed image sharing in private and group chats
+- Unread chat badges and per-user read markers for newly sent messages
 - Responsive desktop and mobile dashboard
 
-Voice/video calling is an early implementation: group calls, TURN relay configuration, media uploads, push notifications, profile editing, moderation tools and production hardening are not implemented yet.
+Voice/video calling is an early implementation: group calls, TURN relay configuration, media uploads, push notifications, profile editing, moderation tools, Firebase Cloud Messaging push notifications and production hardening are not implemented yet.
 
 ## Firebase setup
 
