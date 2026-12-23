@@ -2,7 +2,7 @@ import { auth, db } from "./firebase.js";
 import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
-  query, where, onSnapshot, serverTimestamp, limit, orderBy,
+  query, where, onSnapshot, serverTimestamp, limit, orderBy, startAt, endAt,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
@@ -173,24 +173,47 @@ async function openChat(chatId, data) {
     }catch(err){toast("Message not sent: "+err.message);input.value=text;}
   });
 }
-async function sendFriendRequest() {
-  const handle=$("#friend-handle").value.trim().replace(/^@/,"").toLowerCase();
-  const feedback=$("#friend-feedback"); feedback.classList.remove("error"); feedback.textContent="Searching…";
+async function sendRequestToProfile(target) {
+  const feedback=$("#friend-feedback"); feedback.classList.remove("error");
   try{
-    const q=query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1));
-    const found=await getDocs(q);
-    if(found.empty) throw new Error("No user found with that handle.");
-    const target=found.docs[0].data();
     if(target.uid===currentUser.uid) throw new Error("You cannot add yourself.");
-    const friendRef=doc(db,"users",currentUser.uid,"friends",target.uid);
-    if((await getDoc(friendRef)).exists()) throw new Error("You are already friends.");
-    const requestId=currentUser.uid+"_"+target.uid;
-    const reverseId=target.uid+"_"+currentUser.uid;
-    if((await getDoc(doc(db,"friendRequests",reverseId))).exists()) throw new Error("This person has already sent you a request. Check Requests.");
+    if((await getDoc(doc(db,"users",currentUser.uid,"friends",target.uid))).exists()) throw new Error("You are already friends.");
+    const requestId=currentUser.uid+"_"+target.uid, reverseId=target.uid+"_"+currentUser.uid;
+    const reverse=await getDoc(doc(db,"friendRequests",reverseId));
+    if(reverse.exists() && reverse.data().status==="pending") throw new Error("This person has already sent you a request. Check Requests.");
+    const existing=await getDoc(doc(db,"friendRequests",requestId));
+    if(existing.exists() && existing.data().status==="pending") throw new Error("Friend request already sent.");
     await setDoc(doc(db,"friendRequests",requestId),{fromUid:currentUser.uid,toUid:target.uid,status:"pending",createdAt:serverTimestamp()});
     feedback.textContent="Friend request sent to @"+target.handle+"!";
   }catch(err){feedback.textContent=err.message;feedback.classList.add("error");}
 }
+async function searchPeople() {
+  const term=$("#friend-handle").value.trim().replace(/^@/,"").toLowerCase();
+  const feedback=$("#friend-feedback"), results=$("#people-results");
+  feedback.classList.remove("error"); results.innerHTML="";
+  if(term.length<2){feedback.textContent="Type at least 2 characters of a username.";return;}
+  feedback.textContent="Searching PrimeTalk…";
+  try{
+    const q=query(collection(db,"publicProfiles"),orderBy("handle"),startAt(term),endAt(term+"\\uf8ff"),limit(15));
+    const snap=await getDocs(q), profiles=snap.docs.map(d=>d.data()).filter(p=>p.uid!==currentUser.uid);
+    if(!profiles.length){feedback.textContent="No matching users found. Try another username.";return;}
+    feedback.textContent=profiles.length+" user(s) found.";
+    profiles.forEach(p=>{
+      const row=document.createElement("div"); row.className="people-result";
+      const avatar=document.createElement("div"); avatar.className="people-result-avatar";
+      if(p.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(p.photoURL)+")";avatar.style.backgroundSize="cover";}
+      else avatar.textContent=initials(p.displayName||"P");
+      const meta=document.createElement("div"); meta.className="people-result-meta";
+      const name=document.createElement("strong"); name.textContent=p.displayName||"PrimeTalk member";
+      const handle=document.createElement("small"); handle.textContent="@"+p.handle+(p.bio?" · "+p.bio:"");
+      meta.append(name,handle);
+      const add=document.createElement("button"); add.type="button"; add.className="row-action"; add.textContent="Add";
+      add.addEventListener("click",()=>sendRequestToProfile(p));
+      row.append(avatar,meta,add); results.appendChild(row);
+    });
+  }catch(err){feedback.textContent="Search failed: "+err.message;feedback.classList.add("error");}
+}
+
 async function acceptRequest(requestId, fromUid) {
   try{
     const batch=writeBatch(db);
@@ -229,13 +252,13 @@ async function createGroup() {
 
 $("#enable-notifications-btn").addEventListener("click",async()=>{const button=$("#enable-notifications-btn");button.disabled=true;try{await enablePushNotifications(currentUser,toast);toast("Browser notifications enabled on this device.");button.innerHTML="<span>✓</span> Alerts enabled";}catch(err){toast(err.message);button.disabled=false;}});
 
-$("#profile-edit-btn").addEventListener("click",()=>{$("#profile-name").value=myProfile?.displayName||"";$("#profile-bio").value=myProfile?.bio||"";$("#profile-avatar-file").value="";$("#profile-feedback").textContent="";$("#profile-dialog").showModal();});
-$("#save-profile-btn").addEventListener("click",async()=>{const feedback=$("#profile-feedback"),displayName=$("#profile-name").value.trim(),bio=$("#profile-bio").value.trim(),file=$("#profile-avatar-file").files[0];if(!displayName){feedback.textContent="Please enter a display name.";return;}feedback.textContent="Saving…";try{let photoURL=myProfile.photoURL||"";if(file)photoURL=await compressImage(file);await updateDoc(doc(db,"publicProfiles",currentUser.uid),{displayName,bio,photoURL});await updateProfile(currentUser,{displayName,photoURL});myProfile={...myProfile,displayName,bio,photoURL};$("#my-name").textContent=displayName;$("#my-avatar").textContent=photoURL?"":initials(displayName);$("#my-avatar").style.backgroundImage=photoURL?"url("+JSON.stringify(photoURL)+")":"";$("#my-avatar").style.backgroundSize="cover";$("#profile-dialog").close();toast("Profile updated!");}catch(err){feedback.textContent=err.message;}});
+$("#profile-edit-btn").addEventListener("click",()=>{$("#profile-name").value=myProfile?.displayName||"";$("#profile-handle").value=myProfile?.handle||"";$("#profile-bio").value=myProfile?.bio||"";$("#profile-avatar-file").value="";$("#profile-feedback").textContent="";$("#profile-dialog").showModal();});
+$("#save-profile-btn").addEventListener("click",async()=>{const feedback=$("#profile-feedback"),displayName=$("#profile-name").value.trim(),handle=$("#profile-handle").value.trim().replace(/^@/,"").toLowerCase(),bio=$("#profile-bio").value.trim(),file=$("#profile-avatar-file").files[0];if(!displayName){feedback.textContent="Please enter your name.";return;}if(!/^[a-z0-9_]{3,20}$/.test(handle)){feedback.textContent="Username must be 3–20 characters (a-z, 0-9, _).";return;}feedback.textContent="Saving…";try{if(handle!==myProfile.handle){const taken=await getDocs(query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1)));if(!taken.empty && taken.docs[0].id!==currentUser.uid)throw new Error("That username is already taken.");}let photoURL=myProfile.photoURL||"";if(file)photoURL=await compressImage(file);await updateDoc(doc(db,"publicProfiles",currentUser.uid),{displayName,displayNameLower:displayName.toLowerCase(),handle,bio,photoURL,updatedAt:serverTimestamp()});await updateProfile(currentUser,{displayName,photoURL});myProfile={...myProfile,displayName,displayNameLower:displayName.toLowerCase(),handle,bio,photoURL};$("#my-name").textContent=displayName;$("#my-handle").textContent="@"+handle;$("#my-avatar").textContent=photoURL?"":initials(displayName);$("#my-avatar").style.backgroundImage=photoURL?"url("+JSON.stringify(photoURL)+")":"";$("#my-avatar").style.backgroundSize="cover";$("#profile-dialog").close();toast("Profile updated!");}catch(err){feedback.textContent=err.message;}});
 $("#logout-btn").addEventListener("click",async()=>{try{await setDoc(doc(db,"presence",currentUser.uid),{uid:currentUser.uid,state:"offline",lastSeen:serverTimestamp()},{merge:true});await signOut(auth);window.location.href="./";}catch(e){toast(e.message);}});
 document.querySelectorAll(".nav-item[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 $("#find-friend-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
 $("#welcome-add-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
-$("#send-request-btn").addEventListener("click",sendFriendRequest);
+$("#send-request-btn").addEventListener("click",searchPeople);$("#friend-handle").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchPeople();}});
 $("#new-group-btn").addEventListener("click",()=>$("#group-dialog").showModal());
 $("#create-group-btn").addEventListener("click",createGroup);
 $("#search-input").addEventListener("input",e=>{
