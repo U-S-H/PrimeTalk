@@ -194,7 +194,7 @@ async function searchPeople() {
   if(term.length<2){feedback.textContent="Type at least 2 characters of a username.";return;}
   feedback.textContent="Searching PrimeTalk…";
   try{
-    const q=query(collection(db,"publicProfiles"),orderBy("handle"),startAt(term),endAt(term+"\\uf8ff"),limit(15));
+    const q=query(collection(db,"publicProfiles"),orderBy("handle"),startAt(term),endAt(term+"\uf8ff"),limit(15));
     const snap=await getDocs(q), profiles=snap.docs.map(d=>d.data()).filter(p=>p.uid!==currentUser.uid);
     if(!profiles.length){feedback.textContent="No matching users found. Try another username.";return;}
     feedback.textContent=profiles.length+" user(s) found.";
