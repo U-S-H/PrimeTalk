@@ -2980,7 +2980,7 @@
           if (!avatarEl || !wrapperEl) return;
           const avHtml = targetData.avatar ? `${safeAvatarHtml(targetData.avatar, name)}` : name.substring(0, 2).toUpperCase();
           avatarEl.innerHTML = `${avHtml}<div id="active-dot" class="online-dot offline-dot"></div>`;
-          wrapperEl.className = `avatar-container ${safeVipFrame(targetData.vipFrame)}`;
+          wrapperEl.className = "avatar-container";
         };
         paintHeaderAvatar(cachedContact);
         // Presence is a core realtime signal: subscribe immediately and independently
@@ -3002,18 +3002,7 @@
           }
           if (activeDot) activeDot.classList.toggle("offline-dot", !online);
         }, error => console.warn("PrimeTalk active-chat presence listener failed:", error)));
-        // Profile metadata is optional and must never block presence or message sync.
-        primeTalkDbRead(get(ref(db, `user_directory/${id}`)), "Friend profile lookup", 2500)
-          .then(targetSnap => {
-            if (openToken !== activeChatOpenToken) return;
-            const directoryData = targetSnap.exists() ? (targetSnap.val() || {}) : {};
-            paintHeaderAvatar({
-              ...cachedContact,
-              ...directoryData,
-              avatar: directoryData.avatar || cachedContact.avatar || ""
-            });
-          })
-          .catch(error => console.warn("PrimeTalk friend profile lookup skipped:", error));
+        // The chat list already loaded this contact's compact profile; avoid a second read.
       }
 
       document.getElementById("chat-screen-pane")?.classList.remove("hidden");
