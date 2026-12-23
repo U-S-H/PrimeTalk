@@ -2,7 +2,7 @@ import { auth, db } from "./firebase.js";
 import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
-  query, where, onSnapshot, serverTimestamp, limit, orderBy, startAt, endAt,
+  query, where, onSnapshot, serverTimestamp, limit, orderBy, startAt, endAt, deleteDoc,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
@@ -183,7 +183,7 @@ async function loadBlockedUsers() {
     for(const item of snap.docs){const data=item.data(),row=document.createElement("div");row.className="blocked-user-row";
       const label=document.createElement("span");label.textContent="@"+(data.handle||item.id);
       const btn=document.createElement("button");btn.type="button";btn.className="row-action";btn.textContent="Unblock";
-      btn.addEventListener("click",async()=>{try{await (await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js")).deleteDoc(doc(db,"users",currentUser.uid,"blocked",item.id));row.remove();if(!root.children.length)root.textContent="No blocked users.";toast("User unblocked.");}catch(err){toast(err.message);}});
+      btn.addEventListener("click",async()=>{try{await deleteDoc(doc(db,"users",currentUser.uid,"blocked",item.id));row.remove();if(!root.children.length)root.textContent="No blocked users.";toast("User unblocked.");}catch(err){toast(err.message);}});
       row.append(label,btn);root.appendChild(row);
     }
   }catch(err){root.textContent="Could not load blocked users: "+err.message;}
