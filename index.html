@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080d1b">
+  <meta name="description" content="PrimeTalk — talk, connect, share.">
+  <title>PrimeTalk — Talk. Connect. Share.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+  <main class="shell">
+    <nav class="topbar">
+      <a class="brand" href="./"><span class="brand-mark">P</span><span>Prime<span class="brand-accent">Talk</span></span></a>
+      <span class="top-note"><i class="status-dot"></i> Your space to connect</span>
+    </nav>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span> A NEW WAY TO CONNECT</div>
+        <h1>Good conversations<br>start <span>here.</span></h1>
+        <p class="hero-text">Bring your people closer. Chat privately, build groups and make every conversation count — all in one place.</p>
+        <div class="feature-pills"><span>✦ Private chats</span><span>✦ Friends & groups</span><span>✦ Voice & video</span></div>
+        <div class="preview-note"><div class="avatar-stack"><b>J</b><b>M</b><b>A</b></div><span>A little closer, wherever you are.</span></div>
+      </div>
+      <section class="auth-card" aria-label="Account access">
+        <div class="card-glow"></div>
+        <div class="card-heading">
+          <div class="mini-logo">P</div>
+          <div><p class="welcome">WELCOME TO</p><h2>PrimeTalk</h2></div>
+        </div>
+        <div class="tabs" role="tablist">
+          <button class="tab active" id="login-tab" type="button">Log in</button>
+          <button class="tab" id="signup-tab" type="button">Create account</button>
+        </div>
+        <p class="form-intro" id="form-intro">Welcome back. Sign in to continue.</p>
+        <form id="auth-form">
+          <label for="display-name" id="name-label" class="hidden">Your name</label>
+          <input id="display-name" class="hidden" type="text" autocomplete="name" placeholder="How should we call you?">
+          <label for="email">Email address</label>
+          <input id="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          <label for="password">Password</label>
+          <div class="password-wrap"><input id="password" type="password" autocomplete="current-password" placeholder="At least 6 characters" minlength="6" required><button id="toggle-password" class="eye-btn" type="button" aria-label="Show password">Show</button></div>
+          <button class="primary-btn" id="submit-btn" type="submit"><span>Log in</span><b>→</b></button>
+          <p class="form-message" id="form-message" role="status" aria-live="polite"></p>
+        </form>
+        <div class="divider"><span>YOUR CONVERSATIONS, YOUR WORLD</span></div>
+        <p class="fine-print">By continuing, you agree to use PrimeTalk respectfully and keep your account secure.</p>
+      </section>
+    </section>
+    <footer><span>© <span id="year"></span> PrimeTalk</span><span>Made to bring people together <b>✦</b></span></footer>
+  </main>
+  <script type="module" src="./js/auth.js"></script>
+</body>
+</html>
