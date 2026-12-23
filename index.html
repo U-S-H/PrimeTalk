@@ -2470,10 +2470,6 @@
 
     const rtcConfig = { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] };
     const chatRoomListeners = new Set();
-    // Membership is verified once per signed-in session; RTDB rules still authorize every message write.
-    const verifiedDirectMemberships = new Set();
-    // Accepted contacts already confirmed by the live session listener avoid a redundant per-send read.
-    const acceptedContactsSession = new Set();
     const chatStateMap = new Map();
     // Keep the latest live presence snapshot even while contact profile metadata hydrates.
     const livePresenceByUid = new Map();
@@ -2504,8 +2500,6 @@
       activeCallUnsubscribers.splice(0).forEach(unsubscribe => { try { unsubscribe(); } catch (e) {} });
     }
     function clearSessionListeners() {
-      verifiedDirectMemberships.clear();
-      acceptedContactsSession.clear();
       livePresenceByUid.clear();
       clearAppValueListeners();
       clearActiveChatSubscriptions();
@@ -4478,35 +4472,6 @@
 
     };
 
-    async function ensureDirectChatMembership(roomId, peerUid) {
-      const uid = currentUser?.uid;
-      if (!uid || !peerUid || uid === peerUid) throw new Error("Invalid direct-chat participants.");
-      const membershipKey = `${uid}:${roomId}:${peerUid}`;
-      if (verifiedDirectMemberships.has(membershipKey)) return;
-      // Check the canonical membership first. Accepted-contact processing normally
-      // creates this entry, so valid existing chats avoid a redundant accepted_chats read.
-      const membershipRef = ref(db, `direct_chat_members/${roomId}/${uid}`);
-      const memberSnap = await primeTalkDbRead(get(membershipRef), "Chat access check", 8000);
-      if (!memberSnap.exists() || memberSnap.val() !== peerUid) {
-        // Existing rules permit a user to read their own accepted contact and
-        // create only their own canonical membership entry for that contact.
-        // Reuse the live accepted_chats snapshot when it is already available.
-        if (!acceptedContactsSession.has(peerUid)) {
-          const acceptedSnap = await primeTalkDbRead(
-            get(ref(db, `accepted_chats/${uid}/${peerUid}`)),
-            "Accepted contact verification",
-            12000
-          );
-          if (!acceptedSnap.exists()) throw new Error("This person is not in your accepted contacts.");
-          acceptedContactsSession.add(peerUid);
-        }
-        await set(membershipRef, peerUid);
-      }
-      // A successful read of the canonical membership, or an acknowledged set
-      // above, is sufficient. Avoid a second round-trip before the first message.
-      verifiedDirectMemberships.add(membershipKey);
-    }
-
     async function sendMsgPayload(payload) {
       if (!activeChatRoom) { showToast("Open a chat before sending a message.", "error"); return false; }
       const room = { ...activeChatRoom };
@@ -4534,15 +4499,10 @@
 
       let sendStage = "message write";
       try {
-        // Ensure both direct-chat participants resolve to the same canonical room
-        // before writing. This also repairs a missing self-membership entry for
-        // previously accepted contacts, using the existing membership helper.
-        if (!room.isGroup) {
-          sendStage = "chat access verification";
-          await ensureDirectChatMembership(roomId, room.id);
-          sendStage = "message write";
-        }
-        // Firebase rules remain the authority for every message write.
+        // Send directly to the canonical Firebase room. Avoid extra membership
+        // reads/writes before every message; Firebase authorization remains
+        // authoritative for the message write itself.
+        sendStage = "message write";
         const clientTs = Date.now();
         await set(newMsgRef, { ...msgObj, timestamp: clientTs, serverTs: serverTimestamp() });
         pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
