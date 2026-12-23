@@ -4492,10 +4492,8 @@
         }
         await set(membershipRef, peerUid);
       }
-      const verifiedSnap = await primeTalkDbRead(get(membershipRef), "Chat access confirmation", 5000);
-      if (!verifiedSnap.exists() || verifiedSnap.val() !== peerUid) {
-        throw new Error("Firebase did not confirm direct-chat membership.");
-      }
+      // A successful read of the canonical membership, or an acknowledged set
+      // above, is sufficient. Avoid a second round-trip before the first message.
       verifiedDirectMemberships.add(membershipKey);
     }
 
