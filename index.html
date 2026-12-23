@@ -1650,13 +1650,6 @@
       <form id="profile-setup-form">
         <div class="form-group"><label>Full Name</label><input type="text" id="setup-name" required placeholder="Your Name" /></div>
         <div class="form-group"><label>Unique Username</label><input type="text" id="setup-username" required placeholder="your_handle" /></div>
-        <div class="form-group">
-          <label>Account Type</label>
-          <select id="setup-account-type">
-            <option value="normal">Normal User (Free)</option>
-            <option value="business">Business Account (Company Tools &amp; API)</option>
-          </select>
-        </div>
         <div class="form-group"><label>Profile Picture</label><input type="file" id="setup-avatar-file" accept="image/*" /></div>
         <button type="submit" class="btn">Save &amp; Enter</button>
       </form>
@@ -2832,9 +2825,7 @@
             // Older compact directory entries may not contain an avatar.
             // Fetch the legacy profile only when the thumbnail is missing.
             // Optional legacy profile hydration runs after the contact is visible.
-            const blueTick = friendData.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' : "";
-            const levelBadge = friendData.isVip ? ` <span class="vip-level-badge">LVL ${friendData.vipLevel || 1}</span>` : "";
-            const bizBadge = friendData.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "";
+
             const roomId = sessionUid < c.uid ? `${sessionUid}_${c.uid}` : `${c.uid}_${sessionUid}`;
             const mapKey = `dm_${c.uid}`;
             loadedDirectKeys.add(mapKey);
@@ -2847,7 +2838,6 @@
               isGroup: false,
               avatar: friendData.avatar || existing.avatar || c.avatar || "",
 
-              badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
               isOnline: livePresenceByUid.get(c.uid) ?? existing.isOnline ?? false,
 
             });
@@ -2935,7 +2925,7 @@
       } else if (isDemoMode && demoStore.users[id]) {
         const u = demoStore.users[id];
         document.getElementById("active-chat-avatar").innerHTML = `${u.avatar ? `${safeAvatarHtml(u.avatar, name)}` : name.substring(0, 2).toUpperCase()}<div id="active-dot" class="online-dot"></div>`;
-        document.getElementById("active-chat-avatar-wrapper").className = `avatar-container ${safeVipFrame(u.vipFrame)}`;
+        document.getElementById("active-chat-avatar-wrapper").className = "avatar-container";
         document.getElementById("active-chat-status").innerHTML = '<span style="color:var(--accent-badge); font-weight:600;">● Online</span>';
       } else {
         // Paint the avatar from the already-hydrated chat list immediately.
