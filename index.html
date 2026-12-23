@@ -1755,10 +1755,6 @@
           <label>Profile Picture</label>
           <input type="file" id="edit-profile-avatar-file" accept="image/*" onchange="updateProfileAvatarFile(event)" />
         </div>
-        <div class="form-group">
-          <label>Custom Bio</label>
-          <input type="text" id="user-bio-input" placeholder="Hey there! Using PrimeTalk Enterprise" onchange="updateUserBio(this.value)" />
-        </div>
         
 
       <button type="button" class="btn" style="margin-bottom:10px; background:linear-gradient(135deg,#059669,#10b981);" onclick="openDownloadAppModal()">
@@ -2310,7 +2306,6 @@
               document.getElementById("profile-page-avatar").innerText = currentUserProfile.name.substring(0, 2).toUpperCase();
             }
             document.getElementById("edit-profile-name").value = currentUserProfile.name;
-            if (currentUserProfile.bio) document.getElementById("user-bio-input").value = currentUserProfile.bio;
 
             if (currentUser.email === "nazimkhan01123@gmail.com" || currentUserProfile.role === "admin") {
             }
@@ -2520,7 +2515,6 @@
           username,
 
           avatar,
-          bio: "",
 
           isProfileComplete: true,
           createdAt: Date.now()
@@ -2570,12 +2564,6 @@
       reader.readAsDataURL(file);
     };
 
-    window.updateUserBio = async function(newBio) {
-      if (!currentUserProfile) return;
-      currentUserProfile.bio = newBio;
-      if (!isDemoMode) await update(ref(db, `users/${currentUser.uid}`), { bio: newBio });
-      showToast("Bio updated.");
-    };
 
     window.signOutUser = async function() {
       const button = document.querySelector("#pane-profile .btn-danger");
