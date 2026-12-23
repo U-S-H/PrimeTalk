@@ -10,6 +10,8 @@ PrimeTalk is a responsive, dark-blue social messaging web app built with vanilla
 - Friend requests and friend list
 - Create group conversations and invite members by handle
 - One-to-one voice and video call interface using WebRTC, with incoming-call prompt and call controls
+- Short voice messages recorded in-browser and stored as compact Firestore message data
+- Live typing indicator and basic online/offline presence
 - Responsive desktop and mobile dashboard
 
 Voice/video calling is an early implementation: group calls, TURN relay configuration, media uploads, push notifications, profile editing, moderation tools and production hardening are not implemented yet.
@@ -20,14 +22,16 @@ Voice/video calling is an early implementation: group calls, TURN relay configur
 2. In **Authentication → Sign-in method**, enable **Email/Password**.
 3. Create a **Cloud Firestore** database.
 4. Open **Firestore Database → Rules** and publish the contents of `firestore.rules`.
-5. Keep the Firebase web config in `js/firebase.js`. Firebase web API keys identify the project; they are not admin credentials. Restrict the key in Google Cloud where practical, and never put service-account keys or private credentials in this repository.
+5. The app writes a simple presence record to Firestore; publish the updated `firestore.rules` after every rules change.
+6. Keep the Firebase web config in `js/firebase.js`. Firebase web API keys identify the project; they are not admin credentials. Restrict the key in Google Cloud where practical, and never put service-account keys or private credentials in this repository.
 
 The app uses Firestore collections:
 - `users/{uid}` — private account profile
 - `publicProfiles/{uid}` — discoverable profile and public handle
 - `friendRequests/{fromUid_toUid}` — friend requests
 - `users/{uid}/friends/{friendUid}` — accepted friend links
-- `chats/{chatId}` and `chats/{chatId}/messages/{messageId}` — conversations
+- `chats/{chatId}` and `chats/{chatId}/messages/{messageId}` — conversations, text and short voice clips
+- `presence/{uid}` — basic online/offline and last-seen status
 - `chats/{chatId}/calls/{callId}` — WebRTC call offers/answers and `callerCandidates` / `calleeCandidates` subcollections
 
 ## Run locally
