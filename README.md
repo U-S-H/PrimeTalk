@@ -69,3 +69,8 @@ This is an early MVP, not a production-ready messenger. Review Firestore rules a
 4. Deploy over HTTPS, sign in, and select **Enable alerts**. The browser will ask for notification permission.
 
 The repository includes browser token registration and a service-worker receive handler. Automatic alerts when another user sends a message still require a trusted server-side sender, such as a Firebase Cloud Function using the Firebase Admin SDK. Never put service-account credentials in browser code or this repository.
+
+
+## Background incoming-call alerts (Cloudflare Worker)
+
+PrimeTalk includes a secure Cloudflare Worker implementation for sending FCM incoming-call alerts without Firebase Cloud Functions or Firebase Storage. See [cloudflare-worker/README.md](cloudflare-worker/README.md) for Google service-account permissions, Cloudflare secrets, deployment, and connecting the Worker URL in `js/calls.js`. The Worker must be deployed and configured by the project owner; background alerts will not work until that setup and per-device **Enable alerts** permission are complete. Calls are allowed to ring regardless of stale presence state so a closed PWA can still receive a push. Tapping a notification opens PrimeTalk, where the recipient can answer; this is not a native Android/WhatsApp call screen.
