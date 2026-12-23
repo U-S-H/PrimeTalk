@@ -4065,10 +4065,10 @@
       const merged = { ...(serverData || {}) };
       const pendingMap = pendingOptimisticMsgs.get(roomId);
       if (pendingMap && pendingMap.size) {
-        const serverTexts = new Set(Object.values(merged).map(m => `${m?.senderUid || ""}|${m?.text || ""}|${m?.type || "text"}`));
         for (const [tempKey, pMsg] of pendingMap.entries()) {
-          const sig = `${pMsg?.senderUid || ""}|${pMsg?.text || ""}|${pMsg?.type || "text"}`;
-          if (serverTexts.has(sig)) {
+          // Confirm only against this message's reserved Firebase key; another
+          // older message with identical text must not discard a failed send.
+          if (pMsg?._firebaseKey && Object.prototype.hasOwnProperty.call(merged, pMsg._firebaseKey)) {
             pendingMap.delete(tempKey);
           } else {
             merged[tempKey] = pMsg;
@@ -4492,7 +4492,7 @@
       // this exact key so a write that actually reached Firebase is never duplicated.
       const newMsgRef = push(ref(db, endpoint));
       if (!pendingOptimisticMsgs.has(roomId)) pendingOptimisticMsgs.set(roomId, new Map());
-      pendingOptimisticMsgs.get(roomId).set(tempKey, { ...msgObj, timestamp: Date.now(), _pending: true, _failed: false, _firebaseKey: newMsgRef.key });
+      pendingOptimisticMsgs.get(roomId).set(tempKey, { ...msgObj, timestamp: Date.now(), _pending: true, _failed: false, _firebaseKey: newMsgRef.key, _isGroup: Boolean(room.isGroup) });
       const existingCached = readCachedMessages(roomId) || {};
       renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, existingCached), room.isGroup, room.name, false);
 
@@ -4536,14 +4536,14 @@
       const pending = pendingOptimisticMsgs.get(roomId)?.get(tempKey);
       if (!pending || !pending._firebaseKey || !currentUser?.uid || isDemoMode) return;
       const room = activeChatRoom ? { ...activeChatRoom } : null;
-      const isGroup = Boolean(pending.receiverUid === "" && room?.isGroup);
+      const isGroup = Boolean(pending._isGroup);
       const endpoint = isGroup ? "group_messages/" + roomId : "direct_messages/" + roomId;
       pending._failed = false;
       pending._pending = true;
       renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), isGroup, room?.name || "Chat", true);
       try {
         const payload = { ...pending };
-        delete payload._pending; delete payload._failed; delete payload._error; delete payload._firebaseKey;
+        delete payload._pending; delete payload._failed; delete payload._error; delete payload._firebaseKey; delete payload._isGroup;
         await set(ref(db, endpoint + "/" + pending._firebaseKey), { ...payload, serverTs: serverTimestamp() });
         const firebaseKey = pending._firebaseKey;
         pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
