@@ -118,12 +118,13 @@ async function answerIncoming() {
     const data = callSnap.data();
     await pc.setRemoteDescription(new RTCSessionDescription(data.offer));
     await flushRemoteCandidates();
-    const answer = await pc.createAnswer(); await pc.setLocalDescription(answer);
+    const answer = await pc.createAnswer();
+    const candidates = collection(currentCallRef, "calleeCandidates");
+    pc.onicecandidate = e => { if (e.candidate) addDoc(candidates, e.candidate.toJSON()); };
+    await pc.setLocalDescription(answer);
     await updateDoc(currentCallRef, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" });
     byId("call-state").textContent = callKind.toUpperCase() + " CALL · CONNECTING";
     byId("answer-call").classList.add("hidden"); byId("end-call").textContent = "End call";
-    const candidates = collection(currentCallRef, "calleeCandidates");
-    pc.onicecandidate = e => { if (e.candidate) addDoc(candidates, e.candidate.toJSON()); };
     stopRemoteCandidates = onSnapshot(collection(currentCallRef, "callerCandidates"), snap => snap.docChanges().forEach(change => {
       if (change.type === "added") addRemoteCandidate(change.doc.data());
     }));
