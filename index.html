@@ -4431,22 +4431,23 @@
       if (!uid || !peerUid || uid === peerUid) throw new Error("Invalid direct-chat participants.");
       const membershipKey = `${uid}:${roomId}:${peerUid}`;
       if (verifiedDirectMemberships.has(membershipKey)) return;
-      // Existing rules permit a user to read their own accepted contact and
-      // create only their own canonical membership entry for that contact.
-      // The live accepted_chats listener already supplies this session-scoped allow-list.
-      // Fall back to a direct read only until that listener has confirmed the contact.
-      if (!acceptedContactsSession.has(peerUid)) {
-        const acceptedSnap = await primeTalkDbRead(
-          get(ref(db, `accepted_chats/${uid}/${peerUid}`)),
-          "Accepted contact verification",
-          12000
-        );
-        if (!acceptedSnap.exists()) throw new Error("This person is not in your accepted contacts.");
-        acceptedContactsSession.add(peerUid);
-      }
+      // Check the canonical membership first. Accepted-contact processing normally
+      // creates this entry, so valid existing chats avoid a redundant accepted_chats read.
       const membershipRef = ref(db, `direct_chat_members/${roomId}/${uid}`);
-      const memberSnap = await primeTalkDbRead(get(membershipRef), "Chat access check", 5000);
+      const memberSnap = await primeTalkDbRead(get(membershipRef), "Chat access check", 8000);
       if (!memberSnap.exists() || memberSnap.val() !== peerUid) {
+        // Existing rules permit a user to read their own accepted contact and
+        // create only their own canonical membership entry for that contact.
+        // Reuse the live accepted_chats snapshot when it is already available.
+        if (!acceptedContactsSession.has(peerUid)) {
+          const acceptedSnap = await primeTalkDbRead(
+            get(ref(db, `accepted_chats/${uid}/${peerUid}`)),
+            "Accepted contact verification",
+            12000
+          );
+          if (!acceptedSnap.exists()) throw new Error("This person is not in your accepted contacts.");
+          acceptedContactsSession.add(peerUid);
+        }
         await set(membershipRef, peerUid);
       }
       const verifiedSnap = await primeTalkDbRead(get(membershipRef), "Chat access confirmation", 5000);
