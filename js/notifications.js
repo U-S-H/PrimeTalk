@@ -11,7 +11,7 @@ export async function enablePushNotifications(user, notify) {
   if (!(await isSupported())) throw new Error("Firebase messaging is not supported in this browser.");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("Notification permission was not granted.");
-  const registration = await navigator.serviceWorker.register("./firebase-messaging-sw.js");
+  const registration = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
   const messaging = getMessaging(app);
   const token = await getToken(messaging, { vapidKey: VAPID_PUBLIC_KEY, serviceWorkerRegistration: registration });
   if (!token) throw new Error("Could not get a push token. Please try again.");
