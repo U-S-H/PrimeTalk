@@ -7,6 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 import { initCallFeatures, setActiveCallChat } from "./calls.js";
+import { enablePushNotifications } from "./notifications.js";
 
 const $ = (s) => document.querySelector(s);
 const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
@@ -225,6 +226,8 @@ async function createGroup() {
     showView("groups"); toast("Group created!"); await openChat(ref.id,{id:ref.id,name,isGroup:true,members:memberArray});
   }catch(err){feedback.textContent=err.message;feedback.classList.add("error");}
 }
+
+$("#enable-notifications-btn").addEventListener("click",async()=>{const button=$("#enable-notifications-btn");button.disabled=true;try{await enablePushNotifications(currentUser,toast);toast("Browser notifications enabled on this device.");button.innerHTML="<span>✓</span> Alerts enabled";}catch(err){toast(err.message);button.disabled=false;}});
 
 $("#profile-edit-btn").addEventListener("click",()=>{$("#profile-name").value=myProfile?.displayName||"";$("#profile-bio").value=myProfile?.bio||"";$("#profile-avatar-file").value="";$("#profile-feedback").textContent="";$("#profile-dialog").showModal();});
 $("#save-profile-btn").addEventListener("click",async()=>{const feedback=$("#profile-feedback"),displayName=$("#profile-name").value.trim(),bio=$("#profile-bio").value.trim(),file=$("#profile-avatar-file").files[0];if(!displayName){feedback.textContent="Please enter a display name.";return;}feedback.textContent="Saving…";try{let photoURL=myProfile.photoURL||"";if(file)photoURL=await compressImage(file);await updateDoc(doc(db,"publicProfiles",currentUser.uid),{displayName,bio,photoURL});await updateProfile(currentUser,{displayName,photoURL});myProfile={...myProfile,displayName,bio,photoURL};$("#my-name").textContent=displayName;$("#my-avatar").textContent=photoURL?"":initials(displayName);$("#my-avatar").style.backgroundImage=photoURL?"url("+JSON.stringify(photoURL)+")":"";$("#my-avatar").style.backgroundSize="cover";$("#profile-dialog").close();toast("Profile updated!");}catch(err){feedback.textContent=err.message;}});
