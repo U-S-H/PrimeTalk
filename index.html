@@ -1539,10 +1539,7 @@
   </style>
 </head>
 <body>
-  <div id="global-broadcast-banner" class="global-announcement-banner hidden">
-    <div><i class="fa-solid fa-bullhorn"></i> <span id="broadcast-banner-text">Announcement</span></div>
-    <i class="fa-solid fa-xmark" style="cursor:pointer;" onclick="document.getElementById('global-broadcast-banner').classList.add('hidden')"></i>
-  </div>
+  
 
   <div id="pt-toast-container" class="pt-toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
   <div id="pt-splash-screen" class="pt-splash-screen" role="status" aria-label="Loading PrimeTalk">
@@ -1591,13 +1588,7 @@
     </div>
   </div>
 
-  <div id="maintenance-screen" class="maintenance-overlay hidden">
-    <div style="font-size:3.2rem; color:var(--vip-gold); margin-bottom:12px;"><i class="fa-solid fa-screwdriver-wrench"></i></div>
-    <h2 style="color:var(--primary); margin-bottom:8px;">System Maintenance in Progress</h2>
-    <p id="maintenance-reason-text" style="color:var(--text-muted); max-width:340px; font-size:0.88rem;">
-      PrimeTalk is upgrading servers for faster performance. We will be back shortly.
-    </p>
-  </div>
+  
 
   
   <!-- PWA Install / Download App Modal -->
@@ -2412,7 +2403,6 @@
       document.getElementById(`pane-${tabName}`)?.classList.remove("hidden");
       document.getElementById(`nav-${tabName}`)?.classList.add("active");
 
-      if (tabName === "profile") updatePinIndicatorUI();
     };
 
     async function createPasscodeRecord(pin) {
@@ -2672,24 +2662,6 @@
             if (snap.exists() && snap.val().banned) {
               showToast("Account suspended by administrator.", "error");
               signOut(auth);
-            }
-          });
-          listenAppValue(ref(db, "global_announcement"), snap => {
-            if (snap.exists() && snap.val().text) {
-              document.getElementById("broadcast-banner-text").innerText = snap.val().text;
-              document.getElementById("global-broadcast-banner")?.classList.remove("hidden");
-            }
-          });
-          listenAppValue(ref(db, "system_settings/maintenance"), snap => {
-            const data = snap.val();
-            const isAdmin = currentUser?.email === "nazimkhan01123@gmail.com" || currentUserProfile?.role === "admin";
-            const screen = document.getElementById("maintenance-screen");
-            if (!screen) return;
-            if (data && data.enabled && !isAdmin) {
-              document.getElementById("maintenance-reason-text").innerText = data.message || "Maintenance in progress.";
-              screen.classList.remove("hidden");
-            } else {
-              screen.classList.add("hidden");
             }
           });
 
@@ -3459,23 +3431,6 @@
         renderMessagesCollection(roomId, msgEndpoint, roomMsgs, isGroup, name, userScrolledUp);
         return;
       }
-
-      activeChatUnsubscribers.push(onValue(ref(db, `typing/${roomId}`), snap => {
-        const typingBar = document.getElementById("typing-indicator-bar");
-        const tData = snap.val() || {};
-        const activeTyping = Object.keys(tData).some(uId => uId !== currentUser?.uid && tData[uId]);
-        if (typingBar) typingBar.style.display = activeTyping ? "block" : "none";
-      }));
-
-      activeChatUnsubscribers.push(onValue(ref(db, `pinned_message/${roomId}`), snap => {
-        const banner = document.getElementById("pinned-msg-banner");
-        if (snap.exists()) {
-          banner?.classList.remove("hidden");
-          document.getElementById("pinned-banner-text").innerText = snap.val().text;
-        } else {
-          banner?.classList.add("hidden");
-        }
-      }));
 
       const cachedMsgs = readCachedMessages(roomId);
       if (cachedMsgs && Object.keys(cachedMsgs).length) {
