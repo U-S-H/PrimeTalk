@@ -1834,12 +1834,12 @@
   <div id="sessions-modal" class="modal-overlay hidden">
     <div class="modal-content">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <h3><i class="fa-solid fa-laptop-code"></i> Active Login Sessions</h3>
+        <h3><i class="fa-solid fa-laptop-code"></i> This Browser\u2019s Session Entries</h3>
         <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('sessions-modal')"></i>
       </div>
-      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:10px;">Manage active sessions on your account:</p>
+      <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:10px;">These entries are stored only in this browser. Removing an entry does not sign out another device or revoke its Firebase login.</p>
       <div id="sessions-list-box" style="margin-bottom:14px;"></div>
-      <button type="button" class="btn btn-sm btn-danger" style="width:100%;" onclick="revokeAllOtherSessions()">Revoke Other Sessions &amp; Sign Out</button>
+      <button type="button" class="btn btn-sm btn-danger" style="width:100%;" onclick="revokeAllOtherSessions()">Clear Local Entries &amp; Sign Out</button>
     </div>
   </div>
 
@@ -2933,7 +2933,7 @@
             <strong>${escapeHTML(s.device)}</strong>
             <div style="font-size:0.7rem; color:${s.isCurrent ? "var(--accent-badge)" : "var(--text-muted)"};">${escapeHTML(s.status)}</div>
           </div>
-          ${s.isCurrent ? '<span style="font-size:0.72rem; color:var(--primary); font-weight:700;">Current</span>' : `<button type="button" class="btn btn-sm btn-danger" onclick="revokeSingleSession(${idx - 1})">Revoke</button>`}
+          ${s.isCurrent ? '<span style="font-size:0.72rem; color:var(--primary); font-weight:700;">Current</span>' : `<button type="button" class="btn btn-sm btn-danger" onclick="revokeSingleSession(${idx - 1})">Remove Entry</button>`}
         </div>`).join("");
     };
 
@@ -2941,16 +2941,16 @@
       if (idx >= 0 && storedSessions[idx]) {
         storedSessions.splice(idx, 1);
         localStorage.setItem("pt_v6_sessions", JSON.stringify(storedSessions));
-        writeAuditLog("REVOKE_SESSION", `Session #${idx + 1}`, "Device session revoked");
+        writeAuditLog("REMOVE_LOCAL_SESSION_ENTRY", `Session #${idx + 1}`, "Local browser entry removed; remote login was not revoked.");
         openSessionsModal();
-        showToast("Session revoked.");
+        showToast("Local session entry removed. Other devices remain signed in.");
       }
     };
 
     window.revokeAllOtherSessions = function() {
       storedSessions.length = 0;
       localStorage.setItem("pt_v6_sessions", JSON.stringify([]));
-      writeAuditLog("REVOKE_ALL_SESSIONS", currentUser?.uid || "demo_user", "All other sessions revoked");
+      writeAuditLog("CLEAR_LOCAL_SESSION_ENTRIES", currentUser?.uid || "demo_user", "Local session entries cleared; remote logins were not revoked.");
       signOutUser();
     };
 
