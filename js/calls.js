@@ -22,7 +22,7 @@ function ensureCallUi() {
       <p class="call-kicker" id="call-state">PRIMETALK CALL</p>
       <h2 id="call-person">Connecting…</h2>
       <p id="call-detail" class="call-detail">Secure peer-to-peer connection</p>
-      <div class="call-videos"><video id="remote-video" autoplay playsinline></video><video id="local-video" autoplay muted playsinline></video></div>
+      <div class="call-videos"><video id="remote-video" autoplay playsinline></video><audio id="remote-audio" autoplay></audio><video id="local-video" autoplay muted playsinline></video></div>
       <div class="call-actions"><button id="answer-call" class="call-answer hidden">Answer</button><button id="mute-call" class="call-control hidden" type="button">Mute mic</button><button id="camera-call" class="call-control hidden" type="button">Camera off</button><button id="end-call" class="call-end">End call</button></div>
     </div>`;
   document.body.appendChild(overlay);
@@ -53,7 +53,7 @@ function stopListeners() {
 }
 async function getMedia(kind) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera/microphone needs HTTPS and browser permission.");
-  return navigator.mediaDevices.getUserMedia({ audio: true, video: kind === "video" });
+  return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: kind === "video" ? { facingMode: "user" } : false });
 }
 async function addRemoteCandidate(candidate) {
   if (!pc) return;
@@ -93,7 +93,7 @@ async function startCall(kind) {
     if (!presence || presence.state !== "online") {
       await addDoc(collection(dbRef, "chats", activeChat.chatId, "calls"), {
         chatId: activeChat.chatId, callerUid: uid, calleeUid: otherUid,
-        callerName: activeChat.myName || "PrimeTalk member", kind, status: "missed",
+        callerName: activeChat.myName || "PrimeTalk member", callerPhotoURL: activeChat.myPhotoURL || "", kind, status: "missed",
         endReason: "offline", createdAt: serverTimestamp(), endedAt: serverTimestamp(), durationSeconds: 0
       });
       window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "This user is offline. Your call was saved as a missed call." }));
@@ -164,7 +164,8 @@ async function finishCall(notify, endReason = "ended") {
   pendingIce = [];
   localStream?.getTracks().forEach(t => t.stop()); localStream = null;
   pc?.close(); pc = null; remoteStream = null;
-  if (byId("remote-video")) byId("remote-video").srcObject = null;
+  if (byId("remote-video")) { byId("remote-video").srcObject = null; byId("remote-video").classList.remove("audio-only"); }
+  if (byId("remote-audio")) byId("remote-audio").srcObject = null;
   if (byId("local-video")) byId("local-video").srcObject = null;
   currentCallRef = null; currentCallId = null;callStartedAt=null;isIncomingCall=false;byId("mute-call")?.classList.add("hidden");byId("camera-call")?.classList.add("hidden");hideOverlay();
 }
