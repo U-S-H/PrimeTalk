@@ -1536,7 +1536,15 @@
       .pt-splash-logo,.pt-splash-loader::after { animation:none; }
       .pt-splash-screen { transition:none; }
     }
-  </style>
+  
+    .status-bar-container{display:flex;gap:14px;overflow-x:auto;padding:10px 14px;background:var(--sidebar-bg);border-bottom:1px solid var(--border-color);}
+    .status-item{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:58px;font-size:.7rem;color:var(--text-muted);cursor:pointer;}
+    .status-item .avatar{width:48px;height:48px;border:2px solid var(--primary);border-radius:50%;display:grid;place-items:center;overflow:hidden;}
+    .message-actions{display:flex;gap:5px;align-items:center;margin-top:5px;}
+    .message-actions button{border:0;border-radius:8px;padding:3px 6px;background:var(--card-bg);color:var(--text-main);cursor:pointer;font-size:.78rem;}
+    .reply-quote{border-left:3px solid var(--primary);padding:5px 8px;margin-bottom:6px;background:var(--card-bg);border-radius:5px;font-size:.75rem;color:var(--text-muted);}
+    .pane-heading{padding:12px 16px;font-weight:600;border-bottom:1px solid var(--border-color);}
+</style>
 </head>
 <body>
   
@@ -1697,6 +1705,18 @@
   
 
   <!-- MAIN APPLICATION INTERFACE -->
+  <div id="create-status-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-circle-plus"></i> Post Status Story</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('create-status-modal')"></i>
+      </div>
+      <div class="form-group"><label>Status Text / Caption</label><input type="text" id="status-caption-input" placeholder="Shipping PrimeTalk v6.3 today!" /></div>
+      <div class="form-group"><label>Upload Media (Photo / Video)</label><input type="file" id="status-file-input" accept="image/*,video/*" /></div>
+      <button type="button" class="btn" onclick="publishStatusStory()">Post Status (24h)</button>
+    </div>
+  </div>
+
   <div class="app-container">
     <div class="app-header">
       <div class="app-title">
@@ -1711,6 +1731,7 @@
     </div>
 
     <div id="pane-chats" class="pane-content">
+      <div class="status-bar-container" id="status-stories-bar"><div class="status-item" onclick="openModal(&quot;create-status-modal&quot;)"><div class="avatar-container"><div class="avatar"><i class="fa-solid fa-plus"></i></div></div><span>My Status</span></div></div>
       
 
       <div style="padding:10px 16px; background:var(--sidebar-bg); border-bottom:1px solid var(--border-color);">
@@ -1721,6 +1742,8 @@
 
     
 
+    <div id="pane-calls" class="pane-content hidden"><div class="pane-heading">Recent Calls</div><div id="calls-list-container"></div></div>
+    <div id="pane-contacts" class="pane-content hidden"><div class="pane-heading">Contacts</div><div id="contacts-list-container"></div></div>
     <div id="pane-requests" class="pane-content hidden">
       <div style="padding:12px 16px; font-size:0.85rem; font-weight:600; color:var(--text-muted); border-bottom:1px solid var(--border-color);">Incoming Friend Requests</div>
       <div id="requests-list-container" style="flex:1;"></div>
@@ -1750,6 +1773,8 @@
         <div class="form-group">
           <label>Full Name</label>
           <input type="text" id="edit-profile-name" placeholder="Your Name" onchange="updateProfileInfoText()" />
+          <label>Profile photo</label><input type="file" accept="image/*" onchange="updateProfileAvatarFile(event)" />
+          <label>Bio</label><input type="text" placeholder="About me" onchange="updateUserBio(this.value)" />
         </div>
 
       <button type="button" class="btn" style="margin-bottom:10px; background:linear-gradient(135deg,#059669,#10b981);" onclick="openDownloadAppModal()">
@@ -1761,8 +1786,10 @@
     <div class="app-bottom-nav">
       <div class="nav-item active" id="nav-chats" onclick="switchNavTab('chats')"><i class="fa-solid fa-message"></i><span>Chats</span></div>
       
+      <div class="nav-item" id="nav-calls" onclick="switchNavTab(&quot;calls&quot;)"><i class="fa-solid fa-phone"></i><span>Calls</span></div>
+      <div class="nav-item" id="nav-contacts" onclick="switchNavTab(&quot;contacts&quot;)"><i class="fa-solid fa-address-book"></i><span>Contacts</span></div>
       <div class="nav-item" id="nav-requests" onclick="switchNavTab('requests')"><i class="fa-solid fa-user-clock"></i><span>Requests</span></div>
-      <div class="nav-item" id="nav-search" onclick="switchNavTab('search')"><i class="fa-solid fa-user-plus"></i><span>Search</span></div>
+      <div class="nav-item" id="nav-search" onclick="switchNavTab('search')"><i class="fa-solid fa-user-plus"></i><span>Add Friends</span></div>
       
       <div class="nav-item" id="nav-profile" onclick="switchNavTab('profile')"><i class="fa-solid fa-gear"></i><span>Settings</span></div>
     </div>
@@ -1825,7 +1852,9 @@
       
       
 
+      <div id="reply-preview-container" class="hidden" style="padding:6px 12px;font-size:.78rem;color:var(--text-muted);"><span id="reply-quote-text"></span><button type="button" onclick="cancelReply()" aria-label="Cancel reply">×</button></div>
       <div class="chat-input-bar">
+        <label class="header-action-btn" title="Send photo/video" style="display:inline-flex;align-items:center;justify-content:center;cursor:pointer;"><i class="fa-solid fa-paperclip"></i><input type="file" accept="image/*,video/*" style="display:none" onchange="handleFileSelected(event, 'media')" /></label>
 
 
         <input type="text" class="input-field" id="message-input" placeholder="Message..." oninput="handleTypingInput()" onkeypress="handleKeyPress(event)" />
@@ -2169,7 +2198,7 @@
       document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
       document.getElementById(`pane-${tabName}`)?.classList.remove("hidden");
       document.getElementById(`nav-${tabName}`)?.classList.add("active");
-
+      if (tabName === "contacts") window.renderContactsPane?.();
     };
 
     window.showWelcomePage = function() {
@@ -2320,11 +2349,16 @@
             }
           }
           if (editProfileName) editProfileName.value = currentUserProfile.name || "";
+          const bioInput = document.getElementById("user-bio-input");
+          if (bioInput) bioInput.value = currentUserProfile.bio || "";
 
           // A failure in one optional startup task must not send a valid user
           // back to the sign-in screen or masquerade as a database profile error.
           for (const [label, task] of [
             ["chat loading", () => loadChatsAndGroups()],
+            ["incoming requests", () => loadIncomingRequests()],
+            ["calls history", () => loadCallsHistory()],
+            ["status updates", () => loadStatusStories()],
             ["incoming calls", () => listenForWebRTCCalls()]
           ]) {
             try {
@@ -2545,7 +2579,634 @@
     };
 
 
-    window.signOutUser = async function() {
+    const userSearchForm = document.getElementById("user-search-form");
+    const userSearchInput = document.getElementById("search-input-box");
+    let userSearchDebounce = null;
+    const userSearchCache = new Map();
+    userSearchForm?.addEventListener("submit", event => {
+      event.preventDefault();
+      if (userSearchDebounce) clearTimeout(userSearchDebounce);
+      window.searchUsersDatabase(userSearchInput?.value || "");
+    });
+    userSearchInput?.addEventListener("input", () => {
+      if (userSearchDebounce) clearTimeout(userSearchDebounce);
+      const queryText = userSearchInput.value || "";
+      if (!queryText.trim()) {
+        window.searchUsersDatabase("");
+        return;
+      }
+      userSearchDebounce = setTimeout(() => window.searchUsersDatabase(queryText), 180);
+    });
+
+    window.__ptUserSearchToken = 0;
+    const friendStatusCache = new Map();
+    // Keep presence subscriptions only for users currently shown in search results.
+    let searchPresenceUnsubscribers = [];
+    function clearSearchPresenceListeners() {
+      searchPresenceUnsubscribers.splice(0).forEach(unsubscribe => {
+        try { unsubscribe(); } catch (error) {}
+      });
+    }
+
+    let slimDirectoryCache = null;
+    let slimDirectoryPromise = null;
+    const searchWithTimeout = (promise, ms, label) => Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error(label + " timed out")), ms))
+    ]);
+
+    let legacyUsersCache = null;
+    let legacyUsersPromise = null;
+
+    async function loadMatchingUserDirectory(term) {
+      const cached = userSearchCache.get(term);
+      if (cached && Date.now() - cached.at < 20000) return cached.users;
+      const cacheAndReturn = users => {
+        userSearchCache.set(term, { at: Date.now(), users });
+        if (userSearchCache.size > 60) userSearchCache.delete(userSearchCache.keys().next().value);
+        return users;
+      };
+      const normalized = value => String(value || "").trim().toLowerCase().replace(/^@/, "");
+      const matchesDirectory = users => users.filter(user => {
+        const name = normalized(user.name || user.displayName);
+        const username = normalized(user.username || user.userName);
+        return name.includes(term) || username.includes(term);
+      });
+      const byUid = new Map();
+      const addUsers = users => users.forEach(user => {
+        const uid = String(user.uid || "");
+        if (!uid || uid === currentUser?.uid) return;
+        byUid.set(uid, { ...(byUid.get(uid) || {}), ...user, uid });
+      });
+
+      // Fast path: use indexed Firestore prefix queries first. Avoid downloading
+      // the entire Realtime Database directory on every keystroke.
+      const usersRef = collection(firestore, "user_directory");
+      const queries = [
+        firestoreQuery(usersRef, orderBy("searchUsername"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25)),
+        firestoreQuery(usersRef, orderBy("searchName"), startAt(term), endAt(term + "\uf8ff"), firestoreLimit(25))
+      ];
+      const firestoreResults = await Promise.allSettled(
+        queries.map(q => searchWithTimeout(getDocs(q), 4500, "Firestore user search"))
+      );
+      let firestoreSucceeded = false;
+      firestoreResults.forEach(result => {
+        if (result.status !== "fulfilled") {
+          console.warn("PrimeTalk Firestore directory query failed:", result.reason);
+          return;
+        }
+        firestoreSucceeded = true;
+        result.value.forEach(item => byUid.set(item.id, { ...item.data(), uid: item.id }));
+      });
+
+      let matches = matchesDirectory(Array.from(byUid.values()));
+      if (matches.length) return cacheAndReturn(matches.slice(0, 40));
+
+      // Compatibility fallback runs only when Firestore has no match or is
+      // unavailable. It preserves older accounts without burdening normal searches.
+      let compactUsers = [];
+      let compactError = null;
+      try {
+        const snapshot = await searchWithTimeout(get(ref(db, "user_directory")), 4500, "Realtime user directory");
+        compactUsers = Object.entries(snapshot.val() || {}).map(([uid, user]) => ({ ...user, uid: user.uid || uid }));
+      } catch (error) {
+        compactError = error;
+        console.warn("PrimeTalk compact RTDB directory failed:", error);
+      }
+      addUsers(compactUsers);
+      matches = matchesDirectory(Array.from(byUid.values()));
+      if (matches.length) return cacheAndReturn(matches.slice(0, 40));
+
+      // Final legacy fallback is intentionally rare and cached for this page
+      // session. It is not downloaded in parallel with every normal search.
+      if (!legacyUsersCache) {
+        if (!legacyUsersPromise) {
+          const pending = get(ref(db, "users")).then(snapshot => {
+            legacyUsersCache = Object.entries(snapshot.val() || {})
+              .filter(([, user]) => user && user.isProfileComplete !== false)
+              .map(([uid, user]) => ({
+                uid,
+                name: user.name || user.displayName || "",
+                username: user.username || user.userName || "",
+                accountType: user.accountType || "personal",
+                isVip: Boolean(user.isVip),
+                vipLevel: Number(user.vipLevel || 0),
+                vipFrame: user.vipFrame || "",
+                avatar: user.avatar || ""
+              }));
+            return legacyUsersCache;
+          });
+          legacyUsersPromise = pending;
+          pending.finally(() => {
+            if (legacyUsersPromise === pending) legacyUsersPromise = null;
+          }).catch(() => {});
+        }
+        try {
+          await searchWithTimeout(legacyUsersPromise, 6500, "Registered users directory");
+        } catch (error) {
+          console.warn("PrimeTalk legacy directory fallback failed:", error);
+          if (legacyUsersPromise) legacyUsersPromise = null;
+        }
+      }
+      matches = matchesDirectory(legacyUsersCache || []);
+      if (matches.length) {
+        matches.forEach(user => {
+          syncUserDirectoryProfile(user).catch(error =>
+            console.warn("PrimeTalk discovered-user directory backfill failed:", error)
+          );
+        });
+        return cacheAndReturn(matches.slice(0, 40));
+      }
+      if (!firestoreSucceeded && compactError && !legacyUsersCache) {
+        throw new Error("All user directories are unavailable. Check Firebase access and connection.");
+      }
+      return cacheAndReturn([]);
+    }
+
+    window.searchUsersDatabase = async function(keyword) {
+      const q = String(keyword || "").toLowerCase().trim().replace(/^@/, "");
+      const container = document.getElementById("search-results-container");
+      if (!container) return;
+      const token = ++window.__ptUserSearchToken;
+      if (!q) {
+        clearSearchPresenceListeners();
+        container.innerHTML = '<div class="empty-state-box">Type a name or username to find people.</div>';
+        return;
+      }
+      clearSearchPresenceListeners();
+      const cachedSearch = userSearchCache.get(q);
+      const hasFreshCache = Boolean(cachedSearch && Date.now() - cachedSearch.at < 20000);
+      // Keep current results visible when this query is already cached; avoid a
+      // spinner flash while relationship metadata is refreshed.
+      if (!hasFreshCache) {
+        container.innerHTML = '<div class="empty-state-box"><i class="fa-solid fa-spinner fa-spin"></i><span>Searching users…</span></div>';
+      }
+      try {
+        const searchWork = (async () => {
+        if (!isDemoMode && (!currentUser?.uid || !currentUserProfile)) {
+          throw new Error("Please sign in and complete your profile before searching.");
+        }
+        let matches;
+        if (isDemoMode) {
+          matches = Object.values(demoStore.users || {}).filter(user => {
+            const username = String(user.username || user.userName || "").toLowerCase().replace(/^@/, "");
+            const name = String(user.name || user.displayName || "").toLowerCase();
+            return username.includes(q) || name.includes(q);
+          }).slice(0, 40);
+        } else {
+          matches = await loadMatchingUserDirectory(q);
+        }
+        if (token !== window.__ptUserSearchToken) return;
+        matches = matches.filter(user => String(user.uid || "") !== currentUser?.uid && String(user.uid || "") !== "demo_user");
+        if (!matches.length) {
+          container.innerHTML = '<div class="empty-state-box">No users found. Try another name or username.</div>';
+          return;
+        }
+
+        // Fetch relationship maps once, not three requests for every visible user.
+        let acceptedMap = {}, outgoingMap = {}, incomingMap = {};
+        if (!isDemoMode && currentUser?.uid) {
+          // Relationship status is optional UI metadata: it must never keep
+          // otherwise-valid search results stuck on the loading indicator.
+          const relationshipReads = await Promise.allSettled([
+            searchWithTimeout(get(ref(db, "accepted_chats/" + currentUser.uid)), 3000, "Accepted friends lookup"),
+            searchWithTimeout(get(ref(db, "friend_request_status/" + currentUser.uid)), 3000, "Outgoing requests lookup"),
+            searchWithTimeout(get(ref(db, "friend_requests/" + currentUser.uid)), 3000, "Incoming requests lookup")
+          ]);
+          if (relationshipReads[0].status === "fulfilled") acceptedMap = relationshipReads[0].value.val() || {};
+          else console.warn("PrimeTalk accepted-friends lookup failed:", relationshipReads[0].reason);
+          if (relationshipReads[1].status === "fulfilled") outgoingMap = relationshipReads[1].value.val() || {};
+          else console.warn("PrimeTalk outgoing-requests lookup failed:", relationshipReads[1].reason);
+          if (relationshipReads[2].status === "fulfilled") incomingMap = relationshipReads[2].value.val() || {};
+          else console.warn("PrimeTalk incoming-requests lookup failed:", relationshipReads[2].reason);
+        }
+        if (token !== window.__ptUserSearchToken) return;
+
+        const renderedUsers = matches.map(user => {
+          const uid = String(user.uid), name = String(user.name || user.displayName || "PrimeTalk user"), username = String(user.username || user.userName || "user");
+          const avatar = user.avatar ? '<img loading="lazy" decoding="async" src="' + escapeHTML(user.avatar) + '" alt="" />' : escapeHTML(name.substring(0, 2).toUpperCase());
+          const frame = String(user.vipFrame || "").replace(/[^a-zA-Z0-9_-]/g, "");
+          const friend = acceptedMap[uid], statusData = outgoingMap[uid], incoming = incomingMap[uid];
+          let label = "Add Friend", fn = "sendFriendRequest", disabled = "";
+          if (!isDemoMode) {
+            if (friend) { label = "Message"; fn = "openAcceptedFriendChat"; }
+            else if (incoming) { label = "Accept Request"; fn = "openIncomingRequests"; }
+            else if (statusData?.status === "pending") { label = "Request Sent"; disabled = " disabled"; }
+            else if (statusData?.status === "rejected") { label = "Request Rejected"; disabled = " disabled"; }
+          }
+          const args = "decodeURIComponent('" + encodeURIComponent(uid) + "'),decodeURIComponent('" + encodeURIComponent(name) + "'),decodeURIComponent('" + encodeURIComponent(username) + "')";
+          return '<div class="chat-item" style="justify-content:space-between;"><div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;"><div class="avatar-container ' + frame + '"><div class="avatar">' + avatar + '</div></div><div style="min-width:0;overflow:hidden;"><strong>' + escapeHTML(name) + '</strong><div style="font-size:0.75rem;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;">@' + escapeHTML(username) + '</div><div id="search-presence-' + escapeHTML(uid) + '" style="font-size:0.7rem;color:var(--text-muted);">Offline</div></div></div><button type="button" class="btn btn-sm"' + disabled + ' onclick="' + fn + '(' + args + ')">' + label + '</button></div>';
+        });
+        if (token !== window.__ptUserSearchToken) return;
+        container.innerHTML = renderedUsers.join("");
+        // Presence is subscribed independently for visible search matches. A
+        // user's Online/Offline label changes immediately without rerunning search.
+        if (!isDemoMode) {
+          matches.forEach(user => {
+            const uid = String(user.uid || "");
+            if (!uid) return;
+            const presenceRef = ref(db, "status/" + uid);
+            const unsubscribe = onValue(presenceRef, statusSnap => {
+              if (token !== window.__ptUserSearchToken) return;
+              const statusEl = document.getElementById("search-presence-" + uid);
+              if (!statusEl) return;
+              const online = statusSnap.exists() && statusSnap.val()?.state === "online";
+              statusEl.textContent = online ? "● Online" : "○ Offline";
+              statusEl.style.color = online ? "var(--accent-badge)" : "var(--text-muted)";
+            }, error => console.warn("PrimeTalk search presence listener failed:", error));
+            searchPresenceUnsubscribers.push(unsubscribe);
+          });
+        }
+        })();
+        await searchWithTimeout(searchWork, 25000, "User search");
+      } catch (err) {
+        if (token !== window.__ptUserSearchToken) return;
+        window.__ptUserSearchToken++;
+        console.error("PrimeTalk user search failed:", err);
+        container.innerHTML = '<div class="empty-state-box">Search failed: ' + escapeHTML(err?.code || err?.message || "Please check your connection and try again.") + '</div>';
+        showToast("User search failed. " + (err?.code || err?.message || "Please try again."), "error");
+      }
+    };
+
+    window.sendFriendRequest = async function(targetUid, targetName, targetUsername) {
+      try {
+        if (!targetUid || !currentUser?.uid || targetUid === currentUser.uid) throw new Error("You cannot send a request to this account.");
+        if (isDemoMode) { showToast("Demo request sent to @" + targetUsername + "."); return; }
+        if (!currentUserProfile?.name || !currentUserProfile?.username) throw new Error("Your profile is incomplete. Please finish profile setup first.");
+
+        // Do not block sending on three extra relationship reads. The old
+        // outgoing preflight read queried friend_requests/{target}/{sender},
+        // which is the recipient's inbox path, not our outgoing status path.
+        // Search UI already displays known relationship state; the atomic
+        // multi-location write below is the authoritative send operation.
+
+        const requestData = {
+          uid: currentUser.uid,
+          name: currentUserProfile.name,
+          username: currentUserProfile.username,
+          avatar: currentUserProfile.avatar || "",
+          timestamp: serverTimestamp(),
+          status: "pending"
+        };
+        // A single multi-location update writes both sides together. This
+        // prevents one path succeeding while the other silently fails.
+        const updates = {};
+        updates["friend_requests/" + targetUid + "/" + currentUser.uid] = requestData;
+        updates["friend_request_status/" + currentUser.uid + "/" + targetUid] = {
+          status: "pending",
+          targetUid,
+          targetName: targetName || "PrimeTalk user",
+          targetUsername: targetUsername || "user",
+          updatedAt: serverTimestamp()
+        };
+        await searchWithTimeout(update(ref(db), updates), 10000, "Sending friend request");
+        showToast("Request Sent to @" + (targetUsername || "user") + ".");
+        // Refresh the actual PrimeTalk search field and bypass its short-lived
+        // result cache so the button changes from Add Friend to Request Sent.
+        const searchInput = document.getElementById("search-input-box");
+        const searchTerm = String(searchInput?.value || targetUsername || targetName || "").trim().toLowerCase().replace(/^@/, "");
+        if (searchTerm) {
+          userSearchCache.delete(searchTerm);
+          window.searchUsersDatabase(searchTerm);
+        }
+      } catch (err) {
+        console.error("PrimeTalk friend request failed:", err);
+        showToast("Could not send friend request: " + (err?.code || err?.message || "Please try again."), "error");
+      }
+    };
+
+    function loadIncomingRequests() {
+      const container = document.getElementById("requests-list-container");
+      if (!currentUser || isDemoMode) {
+        if (container) container.innerHTML = '<div class="empty-state-box">No pending friend requests.</div>';
+        return;
+      }
+      listenAppValue(ref(db, `friend_requests/${currentUser.uid}`), snap => {
+        const data = snap.val();
+        container.innerHTML = "";
+        if (data) {
+          Object.values(data).forEach(req => {
+            container.innerHTML += `
+              <div class="chat-item" style="justify-content:space-between;">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;"><div class="avatar" style="width:42px;height:42px;flex:0 0 42px;overflow:hidden;">${req.avatar ? '<img loading="lazy" decoding="async" src="' + escapeHTML(req.avatar) + '" alt="" />' : escapeHTML(String(req.name || "P").slice(0,2).toUpperCase())}</div><div><strong>${escapeHTML(req.name)}</strong><div style="font-size:0.75rem; color:var(--text-muted);">@${escapeHTML(req.username)}</div></div></div>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-sm" onclick="acceptRequest('${req.uid}', '${escapeHTML(req.name)}', '${escapeHTML(req.username)}')">Accept</button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick="rejectRequest('${req.uid}')">Reject</button>
+                </div>
+              </div>`;
+          });
+        } else {
+          container.innerHTML = '<div class="empty-state-box">No pending friend requests.</div>';
+        }
+      });
+    }
+
+    window.openAcceptedFriendChat = function(uid, name) {
+      if (!uid || !currentUser?.uid) return;
+      switchNavTab("chats");
+      openActiveChat(uid, name || "Friend", false);
+    };
+    window.openIncomingRequests = function() { switchNavTab("requests"); };
+
+    window.acceptRequest = async function(senderUid, senderName, senderUsername) {
+      try {
+        if (!currentUser?.uid || !currentUserProfile) throw new Error("Please sign in again before accepting requests.");
+        if (!senderUid || senderUid === currentUser.uid) throw new Error("Invalid friend request.");
+        const senderProfile = { uid: senderUid, name: senderName || "PrimeTalk user", username: senderUsername || "user" };
+        const myProfile = { uid: currentUser.uid, name: currentUserProfile.name, username: currentUserProfile.username };
+        await update(ref(db), {
+          ["accepted_chats/" + currentUser.uid + "/" + senderUid]: senderProfile,
+          ["accepted_chats/" + senderUid + "/" + currentUser.uid]: myProfile,
+          ["friend_request_status/" + senderUid + "/" + currentUser.uid]: { status: "accepted", targetUid: currentUser.uid, targetName: myProfile.name, targetUsername: myProfile.username, updatedAt: serverTimestamp() },
+          ["friend_requests/" + currentUser.uid + "/" + senderUid]: null
+        });
+        const directRoomId = currentUser.uid < senderUid ? `${currentUser.uid}_${senderUid}` : `${senderUid}_${currentUser.uid}`;
+        await set(ref(db, `direct_chat_members/${directRoomId}/${currentUser.uid}`), senderUid);
+        showToast("Request Accepted. You are now connected with " + senderProfile.name + ".");
+        switchNavTab("chats");
+        await window.refreshAcceptedChats?.();
+      } catch (err) {
+        console.error("PrimeTalk accept request failed:", err);
+        showToast("Could not accept request: " + (err?.code || err?.message || "Please try again."), "error");
+      }
+    };
+
+    window.rejectRequest = async function(senderUid) {
+      try {
+        if (!currentUser?.uid || !senderUid) throw new Error("Invalid friend request.");
+        await update(ref(db), {
+          ["friend_request_status/" + senderUid + "/" + currentUser.uid]: { status: "rejected", targetUid: currentUser.uid, targetName: currentUserProfile?.name || "PrimeTalk user", updatedAt: serverTimestamp() },
+          ["friend_requests/" + currentUser.uid + "/" + senderUid]: null
+        });
+        showToast("Request Rejected.");
+      } catch (err) {
+        console.error("PrimeTalk reject request failed:", err);
+        showToast("Could not reject request: " + (err?.code || err?.message || "Please try again."), "error");
+      }
+    };
+
+
+
+    window.updateProfileAvatarFile = async function(e) {
+      const file = e.target.files[0];
+      if (!file || !currentUserProfile) return;
+      const reader = new FileReader();
+      reader.onload = async ev => {
+        const compressed = await compressImageDataUrl(ev.target.result, 360, 0.68);
+        currentUserProfile.avatar = compressed;
+        document.getElementById("profile-page-avatar").innerHTML = `${safeAvatarHtml(compressed, currentUserProfile.name)}`;
+        if (!isDemoMode) {
+          await update(ref(db, `users/${currentUser.uid}`), { avatar: compressed });
+          await syncUserDirectoryProfile(currentUserProfile);
+        }
+        showToast("Profile picture updated.");
+      };
+      reader.readAsDataURL(file);
+    };
+
+    window.updateUserBio = async function(newBio) {
+      if (!currentUserProfile) return;
+      currentUserProfile.bio = newBio;
+      if (!isDemoMode) await update(ref(db, `users/${currentUser.uid}`), { bio: newBio });
+      showToast("Bio updated.");
+    };
+
+    window.toggleMsgReaction = async function(roomId, msgKey, endpoint, emoji) {
+      const uid = currentUser?.uid || "demo_user";
+      if (isDemoMode) {
+        const msg = demoStore.messages[roomId]?.[msgKey];
+        if (!msg) return;
+        msg.reactions = msg.reactions || {};
+        if (msg.reactions[uid] === emoji) delete msg.reactions[uid];
+        else msg.reactions[uid] = emoji;
+        renderMessagesCollection(roomId, endpoint, demoStore.messages[roomId], activeChatRoom?.isGroup, activeChatRoom?.name, true);
+        return;
+      }
+      const rRef = ref(db, `${endpoint}/${msgKey}/reactions/${uid}`);
+      const snap = await get(rRef);
+      if (snap.exists() && snap.val() === emoji) await remove(rRef);
+      else await set(rRef, emoji);
+      showToast(`Reacted ${emoji}`);
+    };
+
+    window.prepareReplyMessage = function(senderName, text) {
+      replyingToMsg = { senderName, text };
+      document.getElementById("reply-quote-text").innerText = `${senderName}: ${text}`;
+      document.getElementById("reply-preview-container")?.classList.remove("hidden");
+      document.getElementById("message-input")?.focus();
+    };
+
+    window.cancelReply = function() {
+      replyingToMsg = null;
+      document.getElementById("reply-preview-container")?.classList.add("hidden");
+    };
+
+    window.handleFileSelected = function(e, category) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (!activeChatRoom) { showToast("Open a chat before attaching a file.", "warn"); e.target.value = ""; return; }
+      const isImage = file.type.startsWith("image/");
+      const isVideo = file.type.startsWith("video/");
+      const allowedDocument = category === "doc" && /\.(pdf|docx?|txt|zip)$/i.test(file.name);
+      if (category === "media" && !isImage && !isVideo) {
+        showToast("Choose a supported image or video file.", "error"); e.target.value = ""; return;
+      }
+      if (category === "doc" && !allowedDocument) {
+        showToast("Choose a PDF, DOC, DOCX, TXT, or ZIP file.", "error"); e.target.value = ""; return;
+      }
+      // Realtime Database is not object storage; keep base64 payloads comfortably
+      // below its request limits until Firebase Storage is integrated.
+      if (file.size > 4 * 1024 * 1024) {
+        showToast("File is too large for the current upload system (max 4 MB).", "error"); e.target.value = ""; return;
+      }
+      const reader = new FileReader();
+      reader.onload = async ev => {
+        try {
+          let dataUrl = ev.target.result;
+          if (category === "media" && isImage) dataUrl = await compressImageDataUrl(dataUrl, 640, 0.72);
+          if (typeof dataUrl !== "string" || dataUrl.length > 5 * 1024 * 1024) {
+            showToast("This file is too large after processing. Choose a smaller file.", "error"); e.target.value = ""; return;
+          }
+          await sendMsgPayload({
+            text: category === "media" ? (isVideo ? `📹 ${file.name}` : `📷 ${file.name}`) : `📁 Vault File: ${file.name}`,
+            type: category === "media" ? (isVideo ? "video" : "image") : "doc",
+            mediaUrl: dataUrl,
+            fileName: file.name
+          });
+        } catch (error) {
+          console.error("PrimeTalk attachment processing failed:", error);
+          showToast("Could not prepare this attachment. Please try a smaller file.", "error");
+        } finally {
+          e.target.value = "";
+        }
+      };
+      reader.onerror = () => { showToast("Could not read this file.", "error"); e.target.value = ""; };
+      reader.readAsDataURL(file);
+    };
+
+    window.openMediaLightbox = function(url) {
+      const safeUrl = safeMediaUrl(url, "image");
+      if (!safeUrl) { showToast("This image link is not valid.", "warn"); return; }
+      const box = document.createElement("div");
+      box.className = "lightbox-modal";
+      const panel = document.createElement("div");
+      panel.style.cssText = "position:relative; max-width:92%; max-height:90%; text-align:center;";
+      const close = document.createElement("button");
+      close.type = "button";
+      close.textContent = "×";
+      close.setAttribute("aria-label", "Close image");
+      close.style.cssText = "position:absolute; top:-38px; right:0; font-size:1.7rem; color:#fff; background:transparent; border:0; cursor:pointer;";
+      close.addEventListener("click", () => box.remove());
+      const img = document.createElement("img");
+      img.src = safeUrl;
+      img.alt = "Shared image";
+      img.style.cssText = "max-width:100%; max-height:80vh; border-radius:12px;";
+      panel.append(close, img);
+      box.appendChild(panel);
+      document.body.appendChild(box);
+    };
+
+    window.publishStatusStory = async function() {
+      const caption = document.getElementById("status-caption-input")?.value.trim() || "";
+      const fileInput = document.getElementById("status-file-input");
+      let mediaUrl = "";
+      let mediaType = "text";
+      if (fileInput.files.length > 0) {
+        const f = fileInput.files[0];
+        if (!f.type.startsWith("image/") && !f.type.startsWith("video/")) {
+          showToast("Choose an image or video for your status.", "error"); fileInput.value = ""; return;
+        }
+        if (f.size > 4 * 1024 * 1024) {
+          showToast("Status media is limited to 4 MB until cloud file storage is added.", "error"); fileInput.value = ""; return;
+        }
+        mediaType = f.type.startsWith("video/") ? "video" : "image";
+        mediaUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = event => resolve(event.target.result);
+          reader.onerror = () => reject(new Error("Could not read status media."));
+          reader.readAsDataURL(f);
+        });
+        if (mediaType === "image") mediaUrl = await compressImageDataUrl(mediaUrl, 540, 0.72);
+        if (typeof mediaUrl !== "string" || mediaUrl.length > 5 * 1024 * 1024) {
+          showToast("Status media is too large after processing. Choose a smaller file.", "error"); fileInput.value = ""; return;
+        }
+      }
+      if (!caption && !mediaUrl) { showToast("Add text or media for status.", "warn"); return; }
+      const story = {
+        id: `st_${Date.now()}`,
+        uid: currentUser?.uid || "demo_user",
+        userName: currentUserProfile?.name || "User",
+        caption,
+        mediaUrl,
+        mediaType,
+        expiresAt: Date.now() + 86400000
+      };
+      if (!isDemoMode && currentUser) {
+        const sRef = push(ref(db, `statuses/${currentUser.uid}`));
+        await set(sRef, { ...story, id: sRef.key });
+      }
+      document.getElementById("status-caption-input").value = "";
+      fileInput.value = "";
+      closeModal("create-status-modal");
+      showToast("Status story published.");
+    };
+
+    window.viewStatusStory = function(userName, caption, mediaUrl, mediaType) {
+      const safeUrl = mediaType === "video" ? safeMediaUrl(mediaUrl, "video") : mediaType === "image" ? safeMediaUrl(mediaUrl, "image") : "";
+      const mediaHtml = safeUrl
+        ? (mediaType === "video"
+          ? `<video src="${escapeHTML(safeUrl)}" controls autoplay playsinline style="max-width:100%; max-height:42vh; border-radius:10px; margin-bottom:10px;"></video>`
+          : `<img src="${escapeHTML(safeUrl)}" alt="Status media" style="max-width:100%; max-height:42vh; border-radius:10px; margin-bottom:10px;" />`)
+        : "";
+      const box = document.createElement("div");
+      box.className = "lightbox-modal";
+      box.innerHTML = `
+        <div style="background:var(--card-bg); padding:20px; border-radius:18px; max-width:380px; width:100%; text-align:center; border:1px solid var(--border-color);">
+          <h3 style="color:var(--primary); margin-bottom:10px;">${escapeHTML(userName)}'s Status</h3>
+          ${mediaHtml}
+          <p style="margin-bottom:14px; font-size:0.9rem;">${escapeHTML(caption)}</p>
+          <button type="button" class="btn btn-sm btn-danger" style="width:100%;" onclick="this.closest('.lightbox-modal').remove()">Close</button>
+        </div>`;
+      document.body.appendChild(box);
+    };
+
+    function loadStatusStories() {
+      const bar = document.getElementById("status-stories-bar");
+      if (!bar || !currentUser || isDemoMode) return;
+      listenAppValue(ref(db, "statuses"), snap => {
+        bar.innerHTML = `
+          <div class="status-item" onclick="openModal('create-status-modal')">
+            <div class="avatar-container"><div class="avatar" style="background:var(--card-bg); border:1px dashed var(--primary);"><i class="fa-solid fa-plus"></i></div></div>
+            <span>My Status</span>
+          </div>`;
+        const data = snap.val();
+        if (!data) return;
+        const now = Date.now();
+        Object.keys(data).forEach(uUid => {
+          const active = Object.values(data[uUid]).filter(s => s.expiresAt > now);
+          if (active.length) {
+            const latest = active[active.length - 1];
+            const statusItem = document.createElement("div");
+            statusItem.className = "status-item";
+            const avatarWrap = document.createElement("div");
+            avatarWrap.className = "avatar-container";
+            const avatar = document.createElement("div");
+            avatar.className = "avatar";
+            avatar.style.background = "#8b5cf6";
+            avatar.textContent = String(latest.userName || "User").substring(0, 2).toUpperCase();
+            avatarWrap.appendChild(avatar);
+            const userLabel = document.createElement("span");
+            userLabel.textContent = latest.userName || "User";
+            statusItem.append(avatarWrap, userLabel);
+            statusItem.addEventListener("click", () => viewStatusStory(latest.userName || "User", latest.caption || "", latest.mediaUrl || "", latest.mediaType || "text"));
+            bar.appendChild(statusItem);
+          }
+        });
+      });
+    }
+
+    
+
+    function loadCallsHistory() {
+      const container = document.getElementById("calls-list-container");
+      if (!container) return;
+      if (isDemoMode || !currentUser) {
+        container.innerHTML = '<div class="empty-state-box">No call logs yet. Use the phone/video button in any chat.</div>';
+        return;
+      }
+      listenAppValue(ref(db, "call_logs"), snap => {
+        const logs = snap.val();
+        const items = [];
+        if (logs) {
+          Object.values(logs).forEach(log => {
+            if (log.callerUid === currentUser.uid || log.receiverUid === currentUser.uid) {
+              const out = log.callerUid === currentUser.uid;
+              items.push(`
+                <div class="chat-item">
+                  <div class="avatar-container"><div class="avatar" style="background:#3b82f6;"><i class="fa-solid ${log.callType === "video" ? "fa-video" : "fa-phone"}"></i></div></div>
+                  <div style="flex:1;">
+                    <strong>${escapeHTML(out ? log.receiverName : log.callerName)}</strong>
+                    <div style="font-size:0.75rem; color:var(--text-muted);">${out ? "Outgoing" : "Incoming"} • ${new Date(log.timestamp || Date.now()).toLocaleString()}</div>
+                  </div>
+                </div>`);
+            }
+          });
+        }
+        container.innerHTML = items.length ? items.join("") : '<div class="empty-state-box">No recent call history.</div>';
+      });
+    }
+
+        window.renderContactsPane = function() {
+      const box=document.getElementById("contacts-list-container"); if(!box)return;
+      const contacts=[...chatStateMap.values()].filter(item=>item && !item.isGroup); box.innerHTML="";
+      if(!contacts.length){box.innerHTML='<div class="empty-state-box">No contacts yet. Use Add Friends to find people.</div>';return;}
+      contacts.forEach(contact=>{const row=document.createElement("button");row.type="button";row.className="chat-item";row.style.cssText="width:100%;text-align:left;background:transparent;border:0;color:inherit";
+        const name=document.createElement("strong");name.textContent=contact.name || "Contact";
+        const status=document.createElement("span");status.className="msg-time";status.textContent=contact.isOnline ? "Online" : "Offline";
+        row.append(name,status);row.addEventListener("click",()=>window.openActiveChat(contact.id || contact.uid,contact.name || "Contact",false));box.appendChild(row);});
+    };
+
+        window.signOutUser = async function() {
       const button = document.querySelector("#pane-profile .btn-danger");
       if (button) {
         if (button.dataset.signingOut === "1") return;
@@ -3118,14 +3779,26 @@
       const myUid = currentUser?.uid || "demo_user";
       keys.forEach(key => {
         const message = data[key] || {};
-        if (message.type && message.type !== "text") return;
+
         const mine = message.senderUid === myUid;
         const item = document.createElement("div");
         item.className = `message ${mine ? "outgoing" : "incoming"}`;
         const body = document.createElement("div");
         body.className = "message-text";
-        body.textContent = message.deletedAt ? "Message deleted" : String(message.text || "");
+        if (message.replyTo?.text) { const quote=document.createElement("div"); quote.className="reply-quote"; quote.textContent=(message.replyTo.senderName || "Reply")+": "+message.replyTo.text; item.appendChild(quote); }
+        if (message.deletedAt) body.textContent = "Message deleted";
+        else if (message.type === "image" && message.mediaUrl) { const img=document.createElement("img"); img.src=safeMediaUrl(message.mediaUrl,"image"); img.alt=message.fileName || "Shared photo"; img.loading="lazy"; img.style.cssText="max-width:min(240px,65vw);max-height:320px;border-radius:12px;display:block"; img.addEventListener("click",()=>window.openMediaLightbox(message.mediaUrl)); body.appendChild(img); if(message.text){const cap=document.createElement("div");cap.textContent=message.text;body.appendChild(cap);} }
+        else if (message.type === "video" && message.mediaUrl) { const video=document.createElement("video"); video.src=safeMediaUrl(message.mediaUrl,"video"); video.controls=true; video.playsInline=true; video.style.cssText="max-width:min(240px,65vw);border-radius:12px"; body.appendChild(video); }
+        else body.textContent = String(message.text || "");
         item.appendChild(body);
+        if (!message.deletedAt && !message._pending && !message._failed) {
+          const actions=document.createElement("div"); actions.className="message-actions";
+          const reply=document.createElement("button"); reply.type="button"; reply.title="Reply"; reply.innerHTML='<i class="fa-solid fa-reply"></i>';
+          reply.addEventListener("click",()=>window.prepareReplyMessage(message.senderName || (mine ? "You" : chatName), message.text || (message.type==="image" ? "Photo" : "Video"))); actions.appendChild(reply);
+          ["❤️","😂","👍"].forEach(emoji=>{const b=document.createElement("button");b.type="button";b.textContent=emoji;b.addEventListener("click",()=>window.toggleMsgReaction(roomId,key,msgEndpoint,emoji));actions.appendChild(b);});
+          item.appendChild(actions);
+          const rx=Object.values(message.reactions || {}); if(rx.length){const summary=document.createElement("span");summary.className="msg-time";summary.textContent=[...new Set(rx)].join(" ");item.appendChild(summary);}
+        }
         const meta = document.createElement("span");
         meta.className = "msg-time";
         const time = message.timestamp ? new Date(message.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
@@ -3202,7 +3875,10 @@
         senderName: currentUserProfile?.name || "User",
         receiverUid: peerUid,
         text: String(payload?.text || ""),
-        type: "text",
+        type: payload?.type || "text",
+        mediaUrl: payload?.mediaUrl || "",
+        fileName: payload?.fileName || "",
+        replyTo: replyingToMsg ? { senderName: replyingToMsg.senderName, text: replyingToMsg.text } : null,
         timestamp: Date.now()
       };
       const messageRef = push(ref(db, endpoint));
@@ -3215,6 +3891,8 @@
         await set(messageRef, { ...message, serverTs: serverTimestamp() });
         pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
         const cache = { ...(readCachedMessages(roomId) || {}), [messageRef.key]: message };
+        replyingToMsg = null;
+        document.getElementById("reply-preview-container")?.classList.add("hidden");
         writeCachedMessages(roomId, cache);
         if (activeChatRoom?.id === peerUid) {
           renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), false, activeChatRoom.name, false);

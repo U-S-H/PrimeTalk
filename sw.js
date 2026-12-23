@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "primetalk-shell-";
-const CACHE_NAME = "primetalk-shell-v19";
+const CACHE_NAME = "primetalk-shell-v20";
 const APP_SHELL = [
   "./",
   "./index.html",

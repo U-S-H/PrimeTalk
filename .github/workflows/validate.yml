@@ -66,14 +66,19 @@ jobs:
               "async function sendMsgPayload",
               "window.retryPendingMessage",
               "onValue(messageRef",
+              "function loadIncomingRequests",
+              "window.searchUsersDatabase",
+              "window.sendFriendRequest",
+              "window.toggleMsgReaction",
+              "window.prepareReplyMessage",
+              "window.handleFileSelected",
+              "window.publishStatusStory",
+              "status-stories-bar",
           ]
           for marker in required_core:
               assert marker in source, f"Core chat/call feature missing: {marker}"
           forbidden_runtime = [
               "setInterval(",
-              "loadStatusStories",
-              "loadCallsHistory",
-              "status-stories-bar",
               "pane-gallery",
               "pane-admin",
               "reconnecting",
