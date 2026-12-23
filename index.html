@@ -1650,7 +1650,7 @@
       <form id="profile-setup-form">
         <div class="form-group"><label>Full Name</label><input type="text" id="setup-name" required placeholder="Your Name" /></div>
         <div class="form-group"><label>Unique Username</label><input type="text" id="setup-username" required placeholder="your_handle" /></div>
-        <div class="form-group"><label>Profile Picture</label><input type="file" id="setup-avatar-file" accept="image/*" /></div>
+
         <button type="submit" class="btn">Save &amp; Enter</button>
       </form>
     </div>
@@ -1751,11 +1751,6 @@
           <label>Full Name</label>
           <input type="text" id="edit-profile-name" placeholder="Your Name" onchange="updateProfileInfoText()" />
         </div>
-        <div class="form-group">
-          <label>Profile Picture</label>
-          <input type="file" id="edit-profile-avatar-file" accept="image/*" onchange="updateProfileAvatarFile(event)" />
-        </div>
-        
 
       <button type="button" class="btn" style="margin-bottom:10px; background:linear-gradient(135deg,#059669,#10b981);" onclick="openDownloadAppModal()">
         <i class="fa-solid fa-download"></i> Download / Install PrimeTalk App
@@ -2152,23 +2147,6 @@
     window.closeModal = id => document.getElementById(id)?.classList.add("hidden");
 
 
-    function compressImageDataUrl(dataUrl, maxWidth = 360, quality = 0.68) {
-      return new Promise(resolve => {
-        const img = new Image();
-        img.onload = () => {
-          const scale = Math.min(1, maxWidth / Math.max(img.width, img.height));
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", quality));
-        };
-        img.onerror = () => resolve(dataUrl);
-        img.src = dataUrl;
-      });
-    }
-
     window.switchNavTab = function(tabName) {
       document.querySelectorAll(".pane-content").forEach(el => el.classList.add("hidden"));
       document.querySelectorAll(".nav-item").forEach(el => el.classList.remove("active"));
@@ -2471,7 +2449,6 @@
       const name = document.getElementById("setup-name").value.trim();
       const username = document.getElementById("setup-username").value.trim().toLowerCase();
 
-      const fileInput = document.getElementById("setup-avatar-file");
 
       if (!currentUser) {
         showToast("Your sign-in session is not ready. Please sign in again.", "error");
@@ -2488,16 +2465,7 @@
         submitButton.innerText = "Saving profile…";
       }
       try {
-        let avatar = "";
-        if (fileInput.files.length > 0) {
-          avatar = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = event => resolve(event.target.result);
-            reader.onerror = () => reject(new Error("Could not read the selected profile picture."));
-            reader.readAsDataURL(fileInput.files[0]);
-          });
-          avatar = await compressImageDataUrl(avatar, 360, 0.68);
-        }
+
 
         const profile = {
           uid: currentUser.uid,
@@ -2505,7 +2473,7 @@
           name,
           username,
 
-          avatar,
+          avatar: "",
 
           isProfileComplete: true,
           createdAt: Date.now()
@@ -2536,23 +2504,6 @@
         await syncUserDirectoryProfile(currentUserProfile);
       }
       showToast("Profile name updated.");
-    };
-
-    window.updateProfileAvatarFile = async function(e) {
-      const file = e.target.files[0];
-      if (!file || !currentUserProfile) return;
-      const reader = new FileReader();
-      reader.onload = async ev => {
-        const compressed = await compressImageDataUrl(ev.target.result, 360, 0.68);
-        currentUserProfile.avatar = compressed;
-        document.getElementById("profile-page-avatar").innerHTML = `${safeAvatarHtml(compressed, currentUserProfile.name)}`;
-        if (!isDemoMode) {
-          await update(ref(db, `users/${currentUser.uid}`), { avatar: compressed });
-          await syncUserDirectoryProfile(currentUserProfile);
-        }
-        showToast("Profile picture updated.");
-      };
-      reader.readAsDataURL(file);
     };
 
 
