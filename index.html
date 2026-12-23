@@ -3822,21 +3822,31 @@
         document.getElementById("active-chat-avatar-wrapper").className = `avatar-container ${safeVipFrame(u.vipFrame)}`;
         document.getElementById("active-chat-status").innerHTML = '<span style="color:var(--accent-badge); font-weight:600;">● Online</span>';
       } else {
+        // Paint the avatar from the already-hydrated chat list immediately.
+        // The directory lookup is optional metadata and must not control whether
+        // the chat header shows a profile picture.
+        const cachedContact = chatStateMap.get(mapKey) || {};
+        const paintHeaderAvatar = targetData => {
+          if (openToken !== activeChatOpenToken) return;
+          const avatarEl = document.getElementById("active-chat-avatar");
+          const wrapperEl = document.getElementById("active-chat-avatar-wrapper");
+          if (!avatarEl || !wrapperEl) return;
+          const avHtml = targetData.avatar ? `${safeAvatarHtml(targetData.avatar, name)}` : name.substring(0, 2).toUpperCase();
+          avatarEl.innerHTML = `${avHtml}<div id="active-dot" class="online-dot offline-dot"></div>`;
+          wrapperEl.className = `avatar-container ${safeVipFrame(targetData.vipFrame)}`;
+        };
+        paintHeaderAvatar(cachedContact);
         try {
           const targetSnap = await primeTalkDbRead(get(ref(db, `user_directory/${id}`)), "Friend profile lookup", 2500);
           // Do not read another user's private users/{uid} record. Reuse the
           // accepted-contact cache while their public directory thumbnail syncs.
           const directoryData = targetSnap.exists() ? (targetSnap.val() || {}) : {};
-          const cachedContact = chatStateMap.get(mapKey) || {};
           const targetData = {
             ...cachedContact,
             ...directoryData,
             avatar: directoryData.avatar || cachedContact.avatar || ""
           };
-          if (openToken !== activeChatOpenToken) return;
-          const avHtml = targetData.avatar ? `${safeAvatarHtml(targetData.avatar, name)}` : name.substring(0, 2).toUpperCase();
-          document.getElementById("active-chat-avatar").innerHTML = `${avHtml}<div id="active-dot" class="online-dot offline-dot"></div>`;
-          document.getElementById("active-chat-avatar-wrapper").className = `avatar-container ${safeVipFrame(targetData.vipFrame)}`;
+          paintHeaderAvatar(targetData);
           activeChatUnsubscribers.push(onValue(ref(db, `status/${id}`), sSnap => {
             const st = sSnap.val();
             const statusEl = document.getElementById("active-chat-status");
