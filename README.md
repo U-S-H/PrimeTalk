@@ -43,7 +43,17 @@ Because the app uses browser ES modules, serve the repository with a local stati
 
 ## GitHub Pages
 
-In the repository, open **Settings → Pages**, choose **Deploy from a branch**, select `main` and the `/ (root)` folder, then save. Once deployment finishes, GitHub will show the public site URL in that Pages section.
+The repository includes a GitHub Actions workflow at `.github/workflows/pages.yml`. In **Settings → Pages**, set **Build and deployment → Source** to **GitHub Actions**. Pushes to `main` then trigger a deployment. GitHub shows the public site URL in the Pages section.
+
+## Progressive Web App (PWA)
+
+PrimeTalk includes a web app manifest, 192px and 512px icons, an install prompt where supported, and a service worker that caches the app shell for repeat visits and basic offline navigation. The same service worker handles Firebase Cloud Messaging background notifications so the app and push worker do not compete for the same scope.
+
+- Serve over HTTPS (GitHub Pages does this) or localhost.
+- Open PrimeTalk once while online so the app shell can be cached.
+- On supported browsers, use the install prompt; on iPhone/iPad, use Safari's **Share → Add to Home Screen**.
+- Offline mode only caches the application shell; Firebase sign-in, live chat, calls, and remote data still need an internet connection.
+- Push notifications require user permission, a valid VAPID public key, and a trusted server-side sender for automatic new-message alerts.
 
 ## Important
 
