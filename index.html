@@ -2301,9 +2301,6 @@
             }
             document.getElementById("edit-profile-name").value = currentUserProfile.name;
 
-            if (currentUser.email === "nazimkhan01123@gmail.com" || currentUserProfile.role === "admin") {
-            }
-
             loadChatsAndGroups();
 
             loadIncomingRequests();
@@ -2898,7 +2895,7 @@
       }
 
       document.getElementById("active-chat-name").innerText = name;
-      document.getElementById("active-chat-status").innerText = isGroup ? "Group Room (Tap for members & roles)" : "Last seen recently";
+      document.getElementById("active-chat-status").innerText = "Last seen recently";
       const msgInput = document.getElementById("message-input");
 
       if (isGroup) {
