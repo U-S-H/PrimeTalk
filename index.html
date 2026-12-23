@@ -1697,6 +1697,18 @@
   
 
   <!-- MAIN APPLICATION INTERFACE -->
+  <div id="create-status-modal" class="modal-overlay hidden">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3><i class="fa-solid fa-circle-plus"></i> Post Status Story</h3>
+        <i class="fa-solid fa-xmark" style="cursor:pointer; font-size:1.2rem;" onclick="closeModal('create-status-modal')"></i>
+      </div>
+      <div class="form-group"><label>Status Text / Caption</label><input type="text" id="status-caption-input" placeholder="Shipping PrimeTalk v6.3 today!" /></div>
+      <div class="form-group"><label>Upload Media (Photo / Video)</label><input type="file" id="status-file-input" accept="image/*,video/*" /></div>
+      <button type="button" class="btn" onclick="publishStatusStory()">Post Status (24h)</button>
+    </div>
+  </div>
+
   <div class="app-container">
     <div class="app-header">
       <div class="app-title">
@@ -1711,6 +1723,7 @@
     </div>
 
     <div id="pane-chats" class="pane-content">
+      <div class="status-bar-container" id="status-stories-bar"><div class="status-item" onclick="openModal(&quot;create-status-modal&quot;)"><div class="avatar-container"><div class="avatar"><i class="fa-solid fa-plus"></i></div></div><span>My Status</span></div></div>
       
 
       <div style="padding:10px 16px; background:var(--sidebar-bg); border-bottom:1px solid var(--border-color);">
@@ -1721,6 +1734,8 @@
 
     
 
+    <div id="pane-calls" class="pane-content hidden"><div class="pane-heading">Recent Calls</div><div id="calls-list-container"></div></div>
+    <div id="pane-contacts" class="pane-content hidden"><div class="pane-heading">Contacts</div><div id="contacts-list-container"></div></div>
     <div id="pane-requests" class="pane-content hidden">
       <div style="padding:12px 16px; font-size:0.85rem; font-weight:600; color:var(--text-muted); border-bottom:1px solid var(--border-color);">Incoming Friend Requests</div>
       <div id="requests-list-container" style="flex:1;"></div>
@@ -1750,6 +1765,8 @@
         <div class="form-group">
           <label>Full Name</label>
           <input type="text" id="edit-profile-name" placeholder="Your Name" onchange="updateProfileInfoText()" />
+          <label>Profile photo</label><input type="file" accept="image/*" onchange="updateProfileAvatarFile(event)" />
+          <label>Bio</label><input type="text" placeholder="About me" onchange="updateUserBio(this.value)" />
         </div>
 
       <button type="button" class="btn" style="margin-bottom:10px; background:linear-gradient(135deg,#059669,#10b981);" onclick="openDownloadAppModal()">
@@ -1761,6 +1778,8 @@
     <div class="app-bottom-nav">
       <div class="nav-item active" id="nav-chats" onclick="switchNavTab('chats')"><i class="fa-solid fa-message"></i><span>Chats</span></div>
       
+      <div class="nav-item" id="nav-calls" onclick="switchNavTab(&quot;calls&quot;)"><i class="fa-solid fa-phone"></i><span>Calls</span></div>
+      <div class="nav-item" id="nav-contacts" onclick="switchNavTab(&quot;contacts&quot;)"><i class="fa-solid fa-address-book"></i><span>Contacts</span></div>
       <div class="nav-item" id="nav-requests" onclick="switchNavTab('requests')"><i class="fa-solid fa-user-clock"></i><span>Requests</span></div>
       <div class="nav-item" id="nav-search" onclick="switchNavTab('search')"><i class="fa-solid fa-user-plus"></i><span>Search</span></div>
       
@@ -2325,6 +2344,9 @@
           // back to the sign-in screen or masquerade as a database profile error.
           for (const [label, task] of [
             ["chat loading", () => loadChatsAndGroups()],
+            ["incoming requests", () => loadIncomingRequests()],
+            ["calls history", () => loadCallsHistory()],
+            ["status updates", () => loadStatusStories()],
             ["incoming calls", () => listenForWebRTCCalls()]
           ]) {
             try {
@@ -3154,6 +3176,35 @@
         } else {
           container.innerHTML = '<div class="empty-state-box">No pending friend requests.</div>';
         }
+      });
+    }
+
+    function loadCallsHistory() {
+      const container = document.getElementById("calls-list-container");
+      if (!container) return;
+      if (isDemoMode || !currentUser) {
+        container.innerHTML = '<div class="empty-state-box">No call logs yet. Use the phone/video button in any chat.</div>';
+        return;
+      }
+      listenAppValue(ref(db, "call_logs"), snap => {
+        const logs = snap.val();
+        const items = [];
+        if (logs) {
+          Object.values(logs).forEach(log => {
+            if (log.callerUid === currentUser.uid || log.receiverUid === currentUser.uid) {
+              const out = log.callerUid === currentUser.uid;
+              items.push(`
+                <div class="chat-item">
+                  <div class="avatar-container"><div class="avatar" style="background:#3b82f6;"><i class="fa-solid ${log.callType === "video" ? "fa-video" : "fa-phone"}"></i></div></div>
+                  <div style="flex:1;">
+                    <strong>${escapeHTML(out ? log.receiverName : log.callerName)}</strong>
+                    <div style="font-size:0.75rem; color:var(--text-muted);">${out ? "Outgoing" : "Incoming"} • ${new Date(log.timestamp || Date.now()).toLocaleString()}</div>
+                  </div>
+                </div>`);
+            }
+          });
+        }
+        container.innerHTML = items.length ? items.join("") : '<div class="empty-state-box">No recent call history.</div>';
       });
     }
 
