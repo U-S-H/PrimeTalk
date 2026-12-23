@@ -3716,6 +3716,91 @@
       }
     };
 
+    async function sendMsgPayload(payload) {
+      if (!activeChatRoom || !currentUser?.uid) {
+        showToast("Sign in and open a chat before sending.", "error");
+        return false;
+      }
+      const peerUid = activeChatRoom.id;
+      const roomId = currentUser.uid < peerUid ? `${currentUser.uid}_${peerUid}` : `${peerUid}_${currentUser.uid}`;
+      const endpoint = `direct_messages/${roomId}`;
+      const message = {
+        senderUid: currentUser.uid,
+        senderName: currentUserProfile?.name || "User",
+        receiverUid: peerUid,
+        text: String(payload?.text || ""),
+        type: "text",
+        timestamp: Date.now()
+      };
+      const messageRef = push(ref(db, endpoint));
+      const tempKey = `pending_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      if (!pendingOptimisticMsgs.has(roomId)) pendingOptimisticMsgs.set(roomId, new Map());
+      const pending = { ...message, _pending: true, _failed: false, _firebaseKey: messageRef.key };
+      pendingOptimisticMsgs.get(roomId).set(tempKey, pending);
+      renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), false, activeChatRoom.name, false);
+      try {
+        await set(messageRef, { ...message, serverTs: serverTimestamp() });
+        pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
+        const cache = { ...(readCachedMessages(roomId) || {}), [messageRef.key]: message };
+        writeCachedMessages(roomId, cache);
+        if (activeChatRoom?.id === peerUid) {
+          renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), false, activeChatRoom.name, false);
+        }
+        return true;
+      } catch (error) {
+        let confirmed = null;
+        try { confirmed = await primeTalkDbRead(get(messageRef), "Message confirmation", 2500); } catch (_) {}
+        if (confirmed?.exists()) {
+          pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
+          const cache = { ...(readCachedMessages(roomId) || {}), [messageRef.key]: confirmed.val() || message };
+          writeCachedMessages(roomId, cache);
+          if (activeChatRoom?.id === peerUid) {
+            renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), false, activeChatRoom.name, false);
+          }
+          return true;
+        }
+        pending._pending = false;
+        pending._failed = true;
+        pending._error = error?.message || error?.code || "Connection error";
+        renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), false, activeChatRoom?.name || "Chat", true);
+        showToast("Message not confirmed. Retry it without creating a duplicate.", "error");
+        return false;
+      }
+    }
+
+    window.retryPendingMessage = async function(roomId, tempKey) {
+      const pending = pendingOptimisticMsgs.get(roomId)?.get(tempKey);
+      if (!pending?._firebaseKey || !currentUser?.uid || !activeChatRoom) return;
+      const endpoint = `direct_messages/${roomId}`;
+      pending._pending = true;
+      pending._failed = false;
+      renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), false, activeChatRoom.name, true);
+      try {
+        const payload = { senderUid: pending.senderUid, senderName: pending.senderName, receiverUid: pending.receiverUid, text: pending.text, type: "text", timestamp: pending.timestamp };
+        await set(ref(db, `${endpoint}/${pending._firebaseKey}`), { ...payload, serverTs: serverTimestamp() });
+        const key = pending._firebaseKey;
+        pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
+        const cache = { ...(readCachedMessages(roomId) || {}), [key]: payload };
+        writeCachedMessages(roomId, cache);
+        renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), false, activeChatRoom.name, false);
+      } catch (error) {
+        let confirmed = null;
+        try { confirmed = await primeTalkDbRead(get(ref(db, `${endpoint}/${pending._firebaseKey}`)), "Retry confirmation", 2500); } catch (_) {}
+        if (confirmed?.exists()) {
+          const key = pending._firebaseKey;
+          pendingOptimisticMsgs.get(roomId)?.delete(tempKey);
+          const cache = { ...(readCachedMessages(roomId) || {}), [key]: confirmed.val() || pending };
+          writeCachedMessages(roomId, cache);
+          renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, cache), false, activeChatRoom.name, false);
+          return;
+        }
+        pending._pending = false;
+        pending._failed = true;
+        pending._error = error?.message || error?.code || "Connection error";
+        renderMessagesCollection(roomId, endpoint, mergeRoomMessagesWithPending(roomId, readCachedMessages(roomId) || {}), false, activeChatRoom.name, true);
+      }
+    };
+
     window.openThreadDrawer = function(roomId, msgKey, endpoint, senderName, text) {
       activeThreadRoomId = roomId;
       activeThreadMsgKey = msgKey;
