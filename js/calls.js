@@ -220,11 +220,14 @@ export function initCallFeatures(db, user) {
     console.error("Incoming call listener:", err);
     window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "Incoming calls could not load: " + (err?.message || "Check Firestore permissions.") }));
   });
-  const missed = query(collectionGroup(db, "calls"), where("calleeUid", "==", uid), where("status", "==", "missed"));
+  // Use the same single-field collection-group query as incoming calls; filter missed calls locally.
+  // This avoids requiring a composite Firestore index for calleeUid + status.
+  const missed = query(collectionGroup(db, "calls"), where("calleeUid", "==", uid));
   onSnapshot(missed, snap => {
     snap.docChanges().forEach(change => {
       if (change.type !== "added") return;
       const data = change.doc.data();
+      if (data.status !== "missed") return;
       if (data.missedNotifiedAt) return;
       getDoc(doc(dbRef, "publicProfiles", data.callerUid)).then(p => {
         const name = p.exists() ? p.data().displayName : (data.callerName || "PrimeTalk member");
