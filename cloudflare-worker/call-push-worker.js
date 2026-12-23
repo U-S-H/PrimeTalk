@@ -18,8 +18,10 @@ async function verifyFirebaseToken(token, projectId) {
   const header = decode(parts[0]), payload = decode(parts[1]);
   const now = Math.floor(Date.now() / 1000);
   if (payload.aud !== projectId || payload.iss !== "https://securetoken.google.com/" + projectId ||
-      !payload.sub || payload.sub.length > 128 || payload.exp < now || payload.iat > now + 60 ||
-      payload.auth_time > now + 60) throw new Error("Authentication token is expired or invalid.");
+      typeof payload.sub !== "string" || !payload.sub || payload.sub.length > 128 ||
+      !Number.isFinite(payload.exp) || payload.exp <= now ||
+      !Number.isFinite(payload.iat) || payload.iat > now + 60 ||
+      !Number.isFinite(payload.auth_time) || payload.auth_time > now + 60) throw new Error("Authentication token is expired or invalid.");
   const keyResponse = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com");
   if (!keyResponse.ok) throw new Error("Could not verify Firebase identity.");
   const keySet = await keyResponse.json();
