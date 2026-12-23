@@ -1540,10 +1540,6 @@
   </style>
 </head>
 <body>
-  <div id="offline-status-banner" class="offline-banner hidden" role="status" aria-live="polite">
-    <i class="fa-solid fa-wifi"></i> You are offline. Reconnect to send messages and use live features.
-  </div>
-
   <div id="global-broadcast-banner" class="global-announcement-banner hidden">
     <div><i class="fa-solid fa-bullhorn"></i> <span id="broadcast-banner-text">Announcement</span></div>
     <i class="fa-solid fa-xmark" style="cursor:pointer;" onclick="document.getElementById('global-broadcast-banner').classList.add('hidden')"></i>
@@ -1858,9 +1854,6 @@
     <div class="app-header">
       <div class="app-title">
         <i class="fa-solid fa-comments"></i> PrimeTalk v6.3
-        <span id="system-health-badge" class="health-pill" onclick="openCommandPaletteModal()" title="Open Command Palette (Ctrl+K)">
-          <i class="fa-solid fa-circle"></i> Live
-        </span>
       </div>
       <div style="display:flex; gap:10px; color:var(--text-muted); align-items:center; font-size:1rem;">
         <i class="fa-solid fa-users" style="cursor:pointer;" title="Create Group" onclick="openModal('create-group-modal')"></i>
@@ -2692,30 +2685,6 @@
       showToast("Passcode PIN removed completely.");
     };
 
-    function updateSystemHealthBadge() {
-      const badge = document.getElementById("system-health-badge");
-      if (!badge) return;
-      if (isDemoMode) {
-        badge.className = "health-pill demo";
-        badge.innerHTML = '<i class="fa-solid fa-flask"></i> Demo Mode';
-      } else if (!navigator.onLine || !databaseConnected) {
-        badge.className = "health-pill reconnecting";
-        badge.innerHTML = '<i class="fa-solid fa-rotate"></i> ' + (navigator.onLine ? 'Connecting' : 'Offline');
-      } else {
-        badge.className = "health-pill";
-        badge.innerHTML = '<i class="fa-solid fa-circle"></i> Live';
-      }
-    }
-
-    function updateNetworkBanner() {
-      const banner = document.getElementById("offline-status-banner");
-      if (banner) banner.classList.toggle("hidden", navigator.onLine);
-      updateSystemHealthBadge();
-    }
-
-    window.addEventListener("online", () => { updateNetworkBanner(); showToast("Connection restored — Live sync active."); });
-    window.addEventListener("offline", () => { updateNetworkBanner(); showToast("Offline mode active.", "warn"); });
-
     async function writeAuditLog(action, target, details = "") {
       const entry = {
         adminUid: currentUser?.uid || "system",
@@ -3003,7 +2972,6 @@
       renderAuditLogsBox();
       loadAdminDashboardData();
       updatePinIndicatorUI();
-      updateSystemHealthBadge();
       showToast("Interactive Demo Workspace launched!");
     };
 
@@ -3188,12 +3156,10 @@
         currentUser = null;
         currentUserProfile = null;
         databaseConnected = false;
-        updateSystemHealthBadge();
         document.getElementById("auth-overlay")?.classList.add("hidden");
         document.getElementById("profile-setup-modal")?.classList.add("hidden");
         showWelcomePage();
       }
-      updateSystemHealthBadge();
     });
 
     function setupPresence() {
@@ -3203,7 +3169,6 @@
       listenAppValue(ref(db, ".info/connected"), async snap => {
         const token = ++presenceSetupToken;
         databaseConnected = snap.val() === true;
-        updateSystemHealthBadge();
         if (!databaseConnected) return;
         try {
           // Register the disconnect cleanup before publishing online, preventing a stale online state.
@@ -3445,8 +3410,7 @@
           currentUserProfile = null;
           clearSessionListeners();
           showWelcomePage();
-          updateSystemHealthBadge();
-          showToast("Demo session ended.");
+            showToast("Demo session ended.");
           return;
         }
         const uid = currentUser?.uid || auth.currentUser?.uid;
@@ -6452,7 +6416,6 @@
     });
 
     restoreAppearanceSettings();
-    updateNetworkBanner();
     renderSpamKeywords();
     renderAuditLogsBox();
     window.__ptAppBooted = true;
