@@ -3935,7 +3935,6 @@
         writeCachedMessages(roomId, serverVal);
         renderMessagesCollection(roomId, msgEndpoint, mergeRoomMessagesWithPending(roomId, serverVal), isGroup, name, userScrolledUp);
       }, error => {
-        clearTimeout(messageLoadTimer);
         console.error("PrimeTalk message listener failed:", msgEndpoint, error);
         if (openToken !== activeChatOpenToken) return;
         const fallbackCache = readCachedMessages(roomId);
