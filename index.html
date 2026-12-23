@@ -2307,7 +2307,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
-    import { getDatabase, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+    import { getDatabase, forceLongPolling, ref, push, onValue, set, get, onDisconnect, serverTimestamp, remove, update, query, limitToLast } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
     import { getFirestore, collection, getDocs, doc, setDoc, query as firestoreQuery, orderBy, startAt, endAt, limit as firestoreLimit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -2323,9 +2323,10 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    // Let Firebase use its low-latency WebSocket transport by default, with
-    // its built-in fallback for networks that cannot sustain WebSocket connections.
+    // Use Firebase HTTPS long-polling for reliable RTDB connectivity on restricted
+    // mobile networks where WebSocket connections can fail or be repeatedly dropped.
     const db = getDatabase(app);
+    forceLongPolling(db);
     const firestore = getFirestore(app);
     const googleProvider = new GoogleAuthProvider();
 
