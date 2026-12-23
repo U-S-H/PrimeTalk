@@ -2844,21 +2844,14 @@
         for (let i = 0; i < contacts.length; i += 8) {
           const batch = contacts.slice(i, i + 8);
           const results = await Promise.all(batch.map(async contact => {
-            const reads = await Promise.allSettled([
-              primeTalkDbRead(get(ref(db, `pins/${sessionUid}/${contact.uid}`)), "Chat pin lookup"),
-              primeTalkDbRead(get(ref(db, `archives/${sessionUid}/${contact.uid}`)), "Chat archive lookup"),
-              primeTalkDbRead(get(ref(db, `user_directory/${contact.uid}`)), "Friend profile lookup")
-            ]);
-            return {
-              contact,
-              pinSnap: reads[0].status === "fulfilled" ? reads[0].value : null,
-              archSnap: reads[1].status === "fulfilled" ? reads[1].value : null,
-              friendUserSnap: reads[2].status === "fulfilled" ? reads[2].value : null
-            };
+            const friendUserSnap = await primeTalkDbRead(
+              get(ref(db, `user_directory/${contact.uid}`)),
+              "Friend profile lookup"
+            );
+            return { contact, friendUserSnap };
           }));
           if (currentUser?.uid !== sessionUid || loadToken !== directChatsLoadToken) return;
-          for (const { contact: c, pinSnap, archSnap, friendUserSnap } of results) {
-            if (archSnap?.exists?.()) continue;
+          for (const { contact: c, friendUserSnap } of results) {
             let friendData = friendUserSnap?.exists?.() ? friendUserSnap.val() : {};
             // Only fetch the full legacy profile when the compact directory has
             // not been backfilled yet. Normal chat-list loads avoid large avatars
@@ -2870,8 +2863,6 @@
             const levelBadge = friendData.isVip ? ` <span class="vip-level-badge">LVL ${friendData.vipLevel || 1}</span>` : "";
             const bizBadge = friendData.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "";
             const roomId = sessionUid < c.uid ? `${sessionUid}_${c.uid}` : `${c.uid}_${sessionUid}`;
-            // Register this signed-in member against the accepted direct-chat room.
-            // Rules validate the peer UID and canonical room ID before granting message access.
             const mapKey = `dm_${c.uid}`;
             loadedDirectKeys.add(mapKey);
             const existing = chatStateMap.get(mapKey) || {};
@@ -2881,7 +2872,6 @@
               name: String(c.name || friendData.name || friendData.displayName || existing.name || "PrimeTalk user"),
               username: String(c.username || friendData.username || friendData.userName || existing.username || "user"),
               isGroup: false,
-              isPinned: Boolean(pinSnap?.exists?.()),
               avatar: friendData.avatar || existing.avatar || c.avatar || "",
               vipFrame: friendData.vipFrame || "",
               isVip: Boolean(friendData.isVip),
@@ -2893,17 +2883,11 @@
             });
             // Do not delay the entire chat list for profile or membership requests.
             renderUnifiedChatsList();
-            // Other users’ private users/{uid} records are not readable under the
-            // existing rules. Public profile thumbnails come from user_directory.
-            // Request acceptance already creates this membership; repair old links
-            // in the background without blocking contact rendering.
-            set(ref(db, "direct_chat_members/" + roomId + "/" + sessionUid), c.uid)
-              .catch(error => console.warn("PrimeTalk direct-chat membership repair failed:", error));
             attachRoomPreviewListener(roomId, mapKey, "direct_messages");
           }
         }
         if (currentUser?.uid !== sessionUid || loadToken !== directChatsLoadToken) return;
-        // Remove only contacts no longer present (or explicitly archived), after
+        // Remove only contacts no longer present, after
         // the complete accepted-friends snapshot has been processed successfully.
         for (const key of Array.from(chatStateMap.keys())) {
           if (key.startsWith("dm_") && !loadedDirectKeys.has(key)) chatStateMap.delete(key);
