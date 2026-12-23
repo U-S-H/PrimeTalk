@@ -14,3 +14,43 @@
 .profile-cover{height:112px;border-radius:12px;background:linear-gradient(120deg,#1c4970,#304e91);background-size:cover;background-position:center;margin:12px 0 0}.profile-view-avatar{width:66px;height:66px;border:3px solid #111e32;border-radius:20px;background:linear-gradient(145deg,#55c7f4,#3478f6);background-size:cover;background-position:center;margin-top:-30px;position:relative}.profile-view-name{font-size:20px;margin:10px 0 3px}.profile-view-handle,.profile-view-status{font-size:11px;color:#8fa5c1}.profile-view-bio{font-size:12px;line-height:1.6;color:#d2deef;margin:12px 0}.profile-view-actions{display:grid;gap:8px;margin-top:14px}.profile-view-actions .wide{width:100%}.modal-card input[type=file]{max-width:100%}
 
 .privacy-toggle{display:flex!important;align-items:center;gap:9px;margin:2px 0 14px!important}.privacy-toggle input{margin:0!important;accent-color:#3998ed}.blocked-heading{font-size:10px;font-weight:800;color:#b9c9df;margin:5px 0 8px}.blocked-users-list{display:grid;gap:7px;max-height:130px;overflow:auto;color:#8fa1bc;font-size:10px}.blocked-user-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 9px;border:1px solid var(--line);border-radius:8px}.people-result-actions{display:flex;gap:5px}
+
+
+/* Responsive app navigation and mobile conversation layout */
+.mobile-bottom-nav{display:none}
+.chat-back{display:none;border:1px solid var(--line);background:#142942;color:#bfe6ff;border-radius:9px;width:34px;height:34px;font-size:19px;flex:0 0 auto}
+@media(max-width:680px){
+  body{min-height:100dvh;overflow:hidden}
+  .app-shell{height:100dvh;min-height:0;padding-bottom:72px;display:flex;flex-direction:column}
+  .sidebar{position:relative;top:auto;flex:0 0 auto;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .side-nav{display:none}
+  .brand{font-size:18px}
+  .me-card{top:6px}
+  .main-panel{padding:14px 10px 8px;min-height:0;flex:1;display:flex;flex-direction:column}
+  .main-header{flex:0 0 auto;margin:0 3px 11px}
+  .content-grid{height:auto;min-height:0;flex:1;grid-template-columns:minmax(0,1fr);border-radius:14px}
+  .list-panel{min-height:0;border-right:0}
+  .chat-panel{display:none;min-height:0}
+  .app-shell.chat-open .list-panel{display:none}
+  .app-shell.chat-open .chat-panel{display:flex}
+  .app-shell.chat-open .main-header{display:none}
+  .app-shell.chat-open .content-grid{border:0;background:transparent}
+  .app-shell.chat-open .main-panel{padding:7px 8px 5px}
+  .chat-head{padding:9px 10px}
+  .chat-back{display:inline-grid;place-items:center}
+  .mobile-bottom-nav{position:fixed;z-index:30;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);padding:7px 8px max(7px,env(safe-area-inset-bottom));background:rgba(9,17,31,.97);border-top:1px solid #29415f;backdrop-filter:blur(18px)}
+  .mobile-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:10px;background:transparent;color:#8296b2;padding:5px 2px;min-height:48px}
+  .mobile-nav-item span{font-size:20px;line-height:1.1}
+  .mobile-nav-item small{font-size:9px;font-weight:700;letter-spacing:.2px}
+  .mobile-nav-item.active{color:#75d7ff;background:#16304b}
+  .toast{bottom:calc(82px + env(safe-area-inset-bottom))}
+  .modal{max-height:88dvh;overflow:auto}
+  .modal-card{padding:23px 19px}
+  .messages{padding:12px 9px}
+  .message-form{padding:9px 7px max(9px,env(safe-area-inset-bottom))}
+  .message-form input{font-size:16px}
+}
+@media(min-width:681px){
+  .mobile-bottom-nav{display:none}
+  .chat-back{display:none!important}
+}
