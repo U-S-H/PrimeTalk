@@ -68,7 +68,7 @@ function setupPeer() {
   pc = new RTCPeerConnection(rtcConfig);
   remoteStream = new MediaStream();
   byId("remote-video").srcObject = remoteStream;
-  pc.ontrack = event => event.streams[0].getTracks().forEach(track => remoteStream.addTrack(track));
+  pc.ontrack = event => { event.streams[0].getTracks().forEach(track => { if (!remoteStream.getTracks().some(existing => existing.id === track.id)) remoteStream.addTrack(track); }); const video = byId("remote-video"); video.srcObject = remoteStream; video.play?.().catch(() => {}); };
   pc.onconnectionstatechange = () => {
     if (pc && ["failed", "disconnected"].includes(pc.connectionState)) byId("call-detail").textContent = "Connection interrupted. You can end this call and try again.";
     if (pc && pc.connectionState === "connected") byId("call-detail").textContent = "Connected";
@@ -83,10 +83,22 @@ async function addLocalTracks(kind) {
 async function startCall(kind) {
   if (!activeChat?.chatId) return alert("Open a conversation first.");
   if (activeChat.isGroup) return alert("Group calls are coming in a later update. Please use a private chat.");
+  if (currentCallRef) return alert("You already have an active call.");
   try {
     callKind = kind; isIncomingCall = false;
     const otherUid = activeChat.otherUid;
     if (!otherUid) throw new Error("Could not identify the other participant.");
+    const presenceSnap = await getDoc(doc(dbRef, "presence", otherUid));
+    const presence = presenceSnap.exists() ? presenceSnap.data() : null;
+    if (!presence || presence.state !== "online") {
+      await addDoc(collection(dbRef, "chats", activeChat.chatId, "calls"), {
+        chatId: activeChat.chatId, callerUid: uid, calleeUid: otherUid,
+        callerName: activeChat.myName || "PrimeTalk member", kind, status: "missed",
+        endReason: "offline", createdAt: serverTimestamp(), endedAt: serverTimestamp(), durationSeconds: 0
+      });
+      window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "This user is offline. Your call was saved as a missed call." }));
+      return;
+    }
     showOverlay(activeChat.name, kind === "video" ? "VIDEO CALL · RINGING" : "VOICE CALL · RINGING");
     startRingtone();callStartedAt=null;clearTimeout(callTimeout);callTimeout=setTimeout(()=>{if(currentCallRef){byId("call-state").textContent="NO ANSWER";byId("call-detail").textContent="No answer · saved as a missed call.";window.dispatchEvent(new CustomEvent("primetalk-toast",{detail:"No answer. The call was saved in call history."}));finishCall(true,"missed");}},45000);
     setupPeer(); await addLocalTracks(kind);
@@ -112,7 +124,11 @@ async function startCall(kind) {
         await flushRemoteCandidates();
         byId("call-state").textContent = kind.toUpperCase() + " CALL · CONNECTING";
       }
-      if (data.status === "ended") { if(data.endReason==="declined") window.dispatchEvent(new CustomEvent("primetalk-toast",{detail:"The call was declined."})); finishCall(false); }
+      if (["ended", "missed"].includes(data.status)) {
+        if (data.endReason === "declined") window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "The call was declined." }));
+        else if (data.status === "missed") window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: data.endReason === "offline" ? "The user is offline." : "No answer. The call was missed." }));
+        finishCall(false);
+      }
     });
     stopRemoteCandidates = onSnapshot(calleeCandidates, snap => snap.docChanges().forEach(change => {
       if (change.type === "added") addRemoteCandidate(change.doc.data());
@@ -166,9 +182,9 @@ export function initCallFeatures(db, user) {
     if (path.length < 4) return;
     currentCallRef = callDoc.ref; currentCallId = callDoc.id; callKind = data.kind || "audio"; isIncomingCall = true;
     setupPeer();
-    showOverlay(data.callerName || "PrimeTalk member", "INCOMING " + callKind.toUpperCase() + " CALL", true);
+    showOverlay(data.callerName || "PrimeTalk member", "INCOMING " + callKind.toUpperCase() + " CALL", true, data.callerPhotoURL || "");
     startRingtone();clearTimeout(callTimeout);callTimeout=setTimeout(()=>{if(currentCallRef?.id===callDoc.id){byId("call-state").textContent="MISSED CALL";finishCall(true,"missed");}},45000);
-    stopCall = onSnapshot(callDoc.ref, s => { if (!s.exists() || s.data().status === "ended") finishCall(false); });
+    stopCall = onSnapshot(callDoc.ref, s => { if (!s.exists() || ["ended", "missed"].includes(s.data().status)) finishCall(false); });
     stopLocalCandidates = onSnapshot(collection(callDoc.ref, "callerCandidates"), s => s.docChanges().forEach(change => {
       if (change.type === "added") addRemoteCandidate(change.doc.data());
     }));
