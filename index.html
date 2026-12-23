@@ -4481,11 +4481,10 @@
 
       let sendStage = "message write";
       try {
-        if (!room.isGroup) {
-          sendStage = "chat access verification";
-          await ensureDirectChatMembership(roomId, room.id);
-          sendStage = "message write";
-        }
+        // Do not gate a real-time message write on a separate client-side
+        // membership read. That read can time out on mobile networks even
+        // when the authenticated user's message write is permitted. Firebase
+        // Realtime Database rules remain the authority and validate every write.
         const newMsgRef = push(ref(db, endpoint));
         const clientTs = Date.now();
         // Wait for Firebase acknowledgement instead of racing a local timeout: a timed-out write may still reach the server and cause duplicate retries.
