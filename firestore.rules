@@ -51,6 +51,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /{path=**}/calls/{callId} {
+      allow read: if signedIn() && (resource.data.callerUid == request.auth.uid || resource.data.calleeUid == request.auth.uid);
+    }
+
     match /chats/{chatId} {
       allow read: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn()
@@ -64,6 +68,25 @@ service cloud.firestore {
         && request.resource.data.members == resource.data.members
         && request.resource.data.createdBy == resource.data.createdBy;
       allow delete: if false;
+
+
+      match /calls/{callId} {
+        allow read: if isChatMember(chatId);
+        allow create: if isChatMember(chatId)
+          && request.resource.data.callerUid == request.auth.uid
+          && request.resource.data.calleeUid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+        allow update: if isChatMember(chatId)
+          && request.resource.data.chatId == chatId
+          && request.resource.data.callerUid == resource.data.callerUid
+          && request.resource.data.calleeUid == resource.data.calleeUid;
+        allow delete: if false;
+
+        match /{candidateCollection}/{candidateId} {
+          allow read, create: if isChatMember(chatId)
+            && candidateCollection in ['callerCandidates', 'calleeCandidates'];
+          allow update, delete: if false;
+        }
+      }
 
       match /messages/{messageId} {
         allow read: if isChatMember(chatId);
