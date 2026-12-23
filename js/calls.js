@@ -109,17 +109,7 @@ async function startCall(kind) {
     callKind = kind; isIncomingCall = false;
     const otherUid = activeChat.otherUid;
     if (!otherUid) throw new Error("Could not identify the other participant.");
-    const presenceSnap = await getDoc(doc(dbRef, "presence", otherUid));
-    const presence = presenceSnap.exists() ? presenceSnap.data() : null;
-    if (!presence || presence.state !== "online") {
-      await addDoc(collection(dbRef, "chats", activeChat.chatId, "calls"), {
-        chatId: activeChat.chatId, callerUid: uid, calleeUid: otherUid,
-        callerName: activeChat.myName || "PrimeTalk member", callerPhotoURL: activeChat.myPhotoURL || "", kind, status: "missed",
-        endReason: "offline", createdAt: serverTimestamp(), endedAt: serverTimestamp(), durationSeconds: 0
-      });
-      window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "This user is offline. Your call was saved as a missed call." }));
-      return;
-    }
+    // Do not gate calls on presence: a closed PWA may still be reachable by push.
     showOverlay(activeChat.name, kind === "video" ? "VIDEO CALL · RINGING" : "VOICE CALL · RINGING");
     startRingtone();callStartedAt=null;clearTimeout(callTimeout);callTimeout=setTimeout(()=>{if(currentCallRef){byId("call-state").textContent="NO ANSWER";byId("call-detail").textContent="No answer · saved as a missed call.";window.dispatchEvent(new CustomEvent("primetalk-toast",{detail:"No answer. The call was saved in call history."}));finishCall(true,"missed");}},45000);
     setupPeer(); await addLocalTracks(kind);
