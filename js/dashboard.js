@@ -152,7 +152,7 @@ async function openChat(chatId, data) {
       history.docs.forEach(item=>{
         const call=item.data(),row=document.createElement("div");row.className="call-history-row";
         const label=call.kind==="video"?"Video call":"Voice call";
-        const state=call.status==="ringing"?"Unanswered":call.durationSeconds>0?"Completed":(call.calleeUid===currentUser.uid?"Missed":"No answer");
+        const state=call.endReason==="offline"?"User offline":call.endReason==="declined"?"Declined":call.status==="ringing"?"Unanswered":call.durationSeconds>0?"Completed":call.status==="missed"?"Missed":(call.calleeUid===currentUser.uid?"Missed":"No answer");
         const when=call.createdAt?.toDate?call.createdAt.toDate().toLocaleString():"Recent";
         row.textContent=(call.callerUid===currentUser.uid?"Outgoing · ":"Incoming · ")+label+" · "+state+" · "+when+(call.durationSeconds?" · "+Math.floor(call.durationSeconds/60)+"m "+(call.durationSeconds%60)+"s":"");
         panel.appendChild(row);
