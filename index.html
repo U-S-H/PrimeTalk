@@ -5004,6 +5004,7 @@
       const callRef = push(ref(db, "calls"));
       const callId = callRef.key;
       activeCallId = callId;
+      watchActiveCallStatus(callId);
       pendingRemoteCandidates = [];
       remoteCandidateKeys = new Set();
       try {
@@ -5058,8 +5059,6 @@
       if (!currentUser || isDemoMode) return;
       const uid = currentUser.uid;
       const incomingCallsQuery = query(ref(db, "calls"), orderByChild("receiverUid"), equalTo(uid));
-      const outgoingCallsQuery = query(ref(db, "calls"), orderByChild("callerUid"), equalTo(uid));
-
       listenAppValue(incomingCallsQuery, snap => {
         snap.forEach(callSnap => {
           const callId = callSnap.key;
@@ -5072,16 +5071,17 @@
           openModal("incoming-call-modal");
         });
       });
+    }
 
-      listenAppValue(outgoingCallsQuery, snap => {
-        snap.forEach(callSnap => {
-          const callId = callSnap.key;
-          const call = callSnap.val() || {};
-          if (callId !== activeCallId || !["ended", "rejected"].includes(call.status)) return;
-          showToast(call.status === "rejected" ? "Call declined." : "Call ended.", "info");
+    function watchActiveCallStatus(callId) {
+      if (!callId) return;
+      activeCallUnsubscribers.push(onValue(ref(db, `calls/${callId}/status`), snap => {
+        const status = snap.val();
+        if (activeCallId === callId && (status === "ended" || status === "rejected")) {
+          showToast(status === "rejected" ? "Call declined." : "Call ended.", "info");
           endWebRTCCall(false);
-        });
-      });
+        }
+      }));
     }
 
     window.acceptIncomingCall = async function() {
@@ -5089,6 +5089,7 @@
       if (!incomingCallData) return;
       const { callId, callerName, callType, offer } = incomingCallData;
       activeCallId = callId;
+      watchActiveCallStatus(callId);
       pendingRemoteCandidates = [];
       remoteCandidateKeys = new Set();
       incomingCallData = null;
