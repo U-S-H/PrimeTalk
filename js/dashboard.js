@@ -135,9 +135,22 @@ async function openChat(chatId, data) {
   const otherUid = !isGroup ? data.members?.find(uid => uid !== currentUser.uid) : null;
   if(stopChatMeta) stopChatMeta(); if(stopPresence) stopPresence();
   setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName});
-  chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
+  chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
   $("#chat-back-btn")?.addEventListener("click",()=>document.querySelector(".app-shell")?.classList.remove("chat-open"));
   const messagesEl=$("#messages");
+  const chatSearch=$("#chat-search-input");
+  $("#chat-search-toggle").addEventListener("click",()=>{
+    chatSearch.classList.toggle("hidden");
+    if(!chatSearch.classList.contains("hidden")){chatSearch.focus();chatSearch.select();}
+    else {chatSearch.value="";messagesEl.querySelectorAll(".message").forEach(node=>node.classList.remove("search-hidden"));}
+  });
+  chatSearch.addEventListener("input",()=>{
+    const term=chatSearch.value.trim().toLocaleLowerCase();
+    messagesEl.querySelectorAll(".message").forEach(node=>node.classList.toggle("search-hidden",!!term&&!node.dataset.searchText.includes(term)));
+  });
+  chatSearch.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){chatSearch.value="";chatSearch.dispatchEvent(new Event("input"));chatSearch.classList.add("hidden");}
+  });
   if(otherUid) stopPresence=onSnapshot(doc(db,"presence",otherUid),async snap=>{const p=snap.data(),el=$("#chat-presence");if(!el)return;const profile=await getDoc(doc(db,"publicProfiles",otherUid));const visible=profile.exists()?profile.data().showLastSeen!==false:true;el.textContent=p?.state==="online"?"● Online":visible&&p?.lastSeen?.toDate?"Last seen "+p.lastSeen.toDate().toLocaleString():"Offline";});
   const q=query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","asc"),limit(100));
   const messageProfiles=new Map();
@@ -149,7 +162,7 @@ async function openChat(chatId, data) {
       const m=d.data(),el=document.createElement("div");el.className="message"+(m.senderId===currentUser.uid?" mine":"");
       const sender=messageProfiles.get(m.senderId)||{},avatar=document.createElement("span");avatar.className="message-avatar";
       if(sender.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(sender.photoURL)+")";avatar.classList.add("has-photo");}else avatar.textContent=initials(sender.displayName||"P");
-      const body=document.createElement("div");body.className="message-body";
+      const body=document.createElement("div");body.className="message-body";el.dataset.searchText=[m.text||"",m.replyTo?.text||"",m.type||""].join(" ").toLocaleLowerCase();
       if(m.replyTo){const quote=document.createElement("div");quote.className="reply-quote";quote.textContent="↪ "+(m.replyTo.senderName||"Message")+": "+(m.replyTo.text||"Attachment");body.appendChild(quote);}
       if(m.type==="audio"&&m.audioDataUrl){const player=document.createElement("audio");player.controls=true;player.preload="none";player.src=m.audioDataUrl;body.appendChild(player);}
       else if(m.type==="image"&&m.imageDataUrl){const image=document.createElement("img");image.src=m.imageDataUrl;image.alt="Shared image";image.loading="lazy";image.className="shared-image";body.appendChild(image);}
@@ -158,7 +171,14 @@ async function openChat(chatId, data) {
       const actions=document.createElement("div");actions.className="message-actions";
       const reply=document.createElement("button");reply.type="button";reply.textContent="Reply";reply.addEventListener("click",()=>{window.replyDraft={id:d.id,senderName:sender.displayName||"Member",text:m.text||"Attachment"};$("#message-input").placeholder="Replying to "+window.replyDraft.senderName+"…";$("#message-input").focus();});
       const react=document.createElement("button");react.type="button";react.textContent="☺ React";react.addEventListener("click",()=>{const picker=document.createElement("span");picker.className="reaction-picker";REACTIONS.forEach(emoji=>{const rb=document.createElement("button");rb.type="button";rb.textContent=emoji;rb.addEventListener("click",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:emoji});picker.remove();}catch(err){toast("Reaction failed: "+err.message);}});picker.appendChild(rb);});actions.appendChild(picker);});
-      actions.append(reply,react);body.appendChild(actions);
+      const copy=document.createElement("button");copy.type="button";copy.textContent="Copy";
+      copy.addEventListener("click",async()=>{
+        const value=m.text||m.replyTo?.text||"";
+        if(!value){toast("This message has no text to copy.");return;}
+        try{await navigator.clipboard.writeText(value);toast("Message copied.");}
+        catch{toast("Clipboard access is unavailable in this browser.");}
+      });
+      actions.append(reply,react,copy);body.appendChild(actions);
       if(m.reactions){const line=document.createElement("div");line.className="message-reactions";Object.values(m.reactions).forEach(emoji=>{const chip=document.createElement("span");chip.textContent=emoji;line.appendChild(chip);});body.appendChild(line);}
       el.append(avatar,body);messagesEl.appendChild(el);
     });
