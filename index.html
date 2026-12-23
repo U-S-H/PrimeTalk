@@ -2,8 +2,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>PrimeTalk Enterprise— Real-Time Messaging, Threads, Calls & Workspace</title>
-  <meta name="description" content="PrimeTalk Enterprise v6.3 messenger, topic threads, collaboration workspace, governance suite, and WebRTC super app." />
+  <title>PrimeTalk — Realtime Chat & Calls</title>
+  <meta name="description" content="PrimeTalk realtime messaging and audio/video calling." />
   <meta name="theme-color" content="#0b141a" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./192.png" />
@@ -1646,7 +1646,7 @@
   <!-- Profile Setup Modal -->
   <div id="profile-setup-modal" class="modal-overlay hidden">
     <div class="modal-content">
-      <h3 style="margin-bottom:12px; text-align:center;">Complete Your Enterprise Profile</h3>
+      <h3 style="margin-bottom:12px; text-align:center;">Complete Your Profile</h3>
       <form id="profile-setup-form">
         <div class="form-group"><label>Full Name</label><input type="text" id="setup-name" required placeholder="Your Name" /></div>
         <div class="form-group"><label>Unique Username</label><input type="text" id="setup-username" required placeholder="your_handle" /></div>
@@ -1944,10 +1944,7 @@
         searchName: String(profile.name || "").trim().toLowerCase(),
         searchUsername: String(profile.username || profile.userName || "").trim().toLowerCase().replace(/^@/, ""),
         avatar: directoryAvatar,
-        accountType: profile.accountType || "personal",
-        isVip: Boolean(profile.isVip),
-        vipLevel: Number(profile.vipLevel || 0),
-        vipFrame: profile.vipFrame || "",
+
         updatedAt: Date.now()
       };
       const writes = await Promise.allSettled([
@@ -2312,10 +2309,7 @@
             document.getElementById("auth-overlay")?.classList.add("hidden");
             document.getElementById("profile-setup-modal")?.classList.add("hidden");
 
-            const blueTick = currentUserProfile.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' : "";
-            const levelBadge = currentUserProfile.isVip ? ` <span class="vip-level-badge">LVL ${currentUserProfile.vipLevel || 1}</span>` : "";
-            const bizBadge = currentUserProfile.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "";
-            document.getElementById("profile-page-name").innerHTML = escapeHTML(currentUserProfile.name) + blueTick + levelBadge + bizBadge;
+            document.getElementById("profile-page-name").innerText = currentUserProfile.name;
             document.getElementById("profile-page-username").innerText = `@${currentUserProfile.username}`;
             if (currentUserProfile.avatar) {
               document.getElementById("profile-page-avatar").innerHTML = `${safeAvatarHtml(currentUserProfile.avatar, currentUserProfile.name)}`;
@@ -2497,7 +2491,7 @@
       if (submitButton?.disabled) return;
       const name = document.getElementById("setup-name").value.trim();
       const username = document.getElementById("setup-username").value.trim().toLowerCase();
-      const accountType = document.getElementById("setup-account-type").value;
+
       const fileInput = document.getElementById("setup-avatar-file");
 
       if (!currentUser) {
@@ -2531,13 +2525,10 @@
           email: currentUser.email,
           name,
           username,
-          accountType,
+
           avatar,
-          bio: "Hey there! Using PrimeTalk Enterprise v6.3",
-          isVip: false,
-          vipLevel: 0,
-          vipExpiresAt: 0,
-          role: currentUser.email === "nazimkhan01123@gmail.com" ? "admin" : "user",
+          bio: "",
+
           isProfileComplete: true,
           createdAt: Date.now()
         };
@@ -2648,12 +2639,9 @@
           name: String(item.name || ""),
           username: String(item.username || ""),
           isGroup: Boolean(item.isGroup),
-          isPinned: Boolean(item.isPinned),
+
           avatar: String(item.avatar || ""),
-          vipFrame: String(item.vipFrame || ""),
-          isVip: Boolean(item.isVip),
-          vipLevel: Number(item.vipLevel || 0),
-          accountType: String(item.accountType || "personal"),
+
           isOnline: false,
           lastText: String(item.lastText || ""),
           lastTs: Number(item.lastTs || 0),
@@ -2681,7 +2669,7 @@
           chatStateMap.set(mapKey, {
             ...item,
             isGroup,
-            badgesHtml: item.isVip ? ' <i class="fa-solid fa-circle-check vip-blue-tick"></i>' + ` <span class="vip-level-badge">LVL ${Number(item.vipLevel || 1)}</span>` + (item.accountType === "business" ? ' <span class="business-badge"><i class="fa-solid fa-briefcase"></i> BUSINESS</span>' : "") : "",
+
             isOnline: null,
             unread: Math.max(0, Number(item.unread || 0))
           });
@@ -2858,10 +2846,7 @@
               username: String(c.username || friendData.username || friendData.userName || existing.username || "user"),
               isGroup: false,
               avatar: friendData.avatar || existing.avatar || c.avatar || "",
-              vipFrame: friendData.vipFrame || "",
-              isVip: Boolean(friendData.isVip),
-              vipLevel: Number(friendData.vipLevel || 0),
-              accountType: friendData.accountType || "personal",
+
               badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
               isOnline: livePresenceByUid.get(c.uid) ?? existing.isOnline ?? false,
 
