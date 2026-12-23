@@ -2477,6 +2477,8 @@
     // Accepted contacts already confirmed by the live session listener avoid a redundant per-send read.
     const acceptedContactsSession = new Set();
     const chatStateMap = new Map();
+    // Keep the latest live presence snapshot even while contact profile metadata hydrates.
+    const livePresenceByUid = new Map();
     let directChatsLoadToken = 0;
     // Keep only the active chat screen subscriptions alive; Firebase returns an unsubscribe function.
     let activeChatUnsubscribers = [];
@@ -2506,6 +2508,7 @@
     function clearSessionListeners() {
       verifiedDirectMemberships.clear();
       acceptedContactsSession.clear();
+      livePresenceByUid.clear();
       clearAppValueListeners();
       clearActiveChatSubscriptions();
       clearActiveCallSubscriptions();
@@ -3657,6 +3660,24 @@
           ...(contact && typeof contact === "object" ? contact : {}),
           uid: String(contact?.uid || contactUid).trim()
         })).filter(contact => contact.uid && contact.uid !== sessionUid);
+        // Subscribe to presence immediately; profile/pin/archive reads below are optional
+        // metadata and must not delay online indicators for newly loaded contacts.
+        contacts.forEach(contact => {
+          const contactUid = contact.uid;
+          listenAppValue(ref(db, `status/${contactUid}`), statusSnap => {
+            const online = Boolean(statusSnap.val() && statusSnap.val().state === "online");
+            livePresenceByUid.set(contactUid, online);
+            const target = chatStateMap.get(`dm_${contactUid}`);
+            if (target) {
+              target.isOnline = online;
+              const dot = document.getElementById(`chat-dot-${contactUid}`);
+              if (dot) {
+                dot.classList.remove("presence-unknown");
+                dot.classList.toggle("offline-dot", !online);
+              }
+            }
+          });
+        });
         // Bound parallel reads to avoid a slow serial waterfall or a large request burst.
         for (let i = 0; i < contacts.length; i += 8) {
           const batch = contacts.slice(i, i + 8);
@@ -3705,7 +3726,7 @@
               vipLevel: Number(friendData.vipLevel || 0),
               accountType: friendData.accountType || "personal",
               badgesHtml: `${blueTick}${levelBadge}${bizBadge}`,
-              isOnline: existing.isOnline || false,
+              isOnline: livePresenceByUid.get(c.uid) ?? existing.isOnline ?? false,
               hasDraft: Boolean(localStorage.getItem(`pt_draft_${roomId}`))
             });
             // Do not delay the entire chat list for profile or membership requests.
@@ -3717,17 +3738,6 @@
             set(ref(db, "direct_chat_members/" + roomId + "/" + sessionUid), c.uid)
               .catch(error => console.warn("PrimeTalk direct-chat membership repair failed:", error));
             attachRoomPreviewListener(roomId, mapKey, "direct_messages");
-            listenAppValue(ref(db, `status/${c.uid}`), sSnap => {
-              const target = chatStateMap.get(mapKey);
-              if (target) {
-                target.isOnline = Boolean(sSnap.val() && sSnap.val().state === "online");
-                const dot = document.getElementById(`chat-dot-${c.uid}`);
-                if (dot) {
-                  dot.classList.remove("presence-unknown");
-                  dot.classList.toggle("offline-dot", !target.isOnline);
-                }
-              }
-            });
           }
         }
         if (currentUser?.uid !== sessionUid || loadToken !== directChatsLoadToken) return;
