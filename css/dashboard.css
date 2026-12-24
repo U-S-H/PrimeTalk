@@ -517,3 +517,9 @@ body{
 #messages .message.mine.swipe-reply-ready::before{left:auto;right:-2px;transform:translate(100%,-50%)}
 #messages .message.context-active .message-body{outline:1px solid rgba(89,150,255,.42);box-shadow:0 0 0 3px rgba(52,104,210,.10)}
 @media(prefers-reduced-motion:reduce){#messages .message{transition:none}}
+
+
+/* Heart reaction feedback on double tap */
+#messages .message.heart-pop .message-body{animation:message-heart-pop .48s ease}
+@keyframes message-heart-pop{0%,100%{transform:scale(1)}35%{transform:scale(1.035);box-shadow:0 0 0 2px rgba(255,93,128,.25),0 0 22px rgba(255,65,112,.18)}}
+@media(prefers-reduced-motion:reduce){#messages .message.heart-pop .message-body{animation:none}}
