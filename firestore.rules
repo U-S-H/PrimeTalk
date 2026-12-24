@@ -21,7 +21,8 @@ service cloud.firestore {
 
     match /users/{uid} {
       match /chatPrefs/{chatId} {
-        allow read, create, update: if isSelf(uid)
+        allow read: if isSelf(uid);
+        allow create, update: if isSelf(uid)
           && request.resource.data.keys().hasOnly(['muted','updatedAt'])
           && request.resource.data.muted is bool;
         allow delete: if isSelf(uid);
@@ -172,6 +173,17 @@ service cloud.firestore {
             && request.resource.data.members.hasAll(resource.data.members)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','memberNames','updatedAt'])
             && request.resource.data.admins == resource.data.admins)
+          || (resource.data.isGroup == true
+            && resource.data.allowMembersEditInfo == true
+            && request.auth.uid in resource.data.members
+            && request.auth.uid !in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins)
+            && request.resource.data.members == resource.data.members
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','updatedAt'])
+            && request.resource.data.name is string
+            && request.resource.data.name.size() > 0
+            && request.resource.data.name.size() <= 60
+            && request.resource.data.description is string
+            && request.resource.data.description.size() <= 300)
           || (resource.data.isGroup == true
             && request.auth.uid in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','memberNames','admins','name','description','groupPhoto','announcementsOnly','inviteCode','groupOwnerUid','pinnedMessage','allowMembersToAdd','allowMembersEditInfo','updatedAt'])
