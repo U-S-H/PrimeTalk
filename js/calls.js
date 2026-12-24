@@ -295,13 +295,15 @@ async function answerCall() {
     await getLocalMedia();
     await peer.setRemoteDescription(new RTCSessionDescription(data.offer));
     await applyQueuedCandidates();
-    const answer = await peer.createAnswer();
+    // Attach the ICE handler BEFORE setLocalDescription; otherwise early
+    // candidates can be emitted and lost before trickle signaling is ready.
     peer.onicecandidate = event => {
       if (event.candidate && callRef) {
         addDoc(collection(callRef, "calleeCandidates"), event.candidate.toJSON())
           .catch(error => console.warn("Callee ICE write:", error));
       }
     };
+    const answer = await peer.createAnswer();
     await peer.setLocalDescription(answer);
     await updateDoc(callRef, {
       answer: { type: answer.type, sdp: answer.sdp },
