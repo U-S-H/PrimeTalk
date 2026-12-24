@@ -94,3 +94,21 @@ footer{color:#8293ad;border-color:rgba(157,190,232,.13)}
   @keyframes pt-card-in{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
   @keyframes pt-copy-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
 }
+
+
+/* PrimeTalk landing-page neon aurora atmosphere */
+body{
+ background-image:
+  radial-gradient(ellipse at 12% 16%,rgba(0,210,255,.15),transparent 34%),
+  radial-gradient(ellipse at 88% 18%,rgba(94,91,255,.16),transparent 34%),
+  radial-gradient(ellipse at 76% 88%,rgba(0,255,190,.1),transparent 34%),
+  radial-gradient(ellipse at 18% 82%,rgba(43,123,255,.14),transparent 36%),
+  linear-gradient(135deg,#070b16,#0b1426 52%,#080d1b);
+ background-size:160% 160%;
+ animation:primeLandingAurora 26s ease-in-out infinite alternate;
+}
+.auth-card{box-shadow:0 28px 90px #0007,0 0 34px rgba(58,153,255,.09);border-color:rgba(100,197,255,.24)}
+.brand-mark,.mini-logo{box-shadow:0 0 14px rgba(78,190,255,.38),0 0 34px rgba(74,118,255,.2),0 8px 24px #278de044}
+.primary-btn{box-shadow:0 0 18px rgba(63,174,255,.22),0 8px 25px #278de033}
+@keyframes primeLandingAurora{0%{background-position:0% 10%}50%{background-position:100% 65%}100%{background-position:20% 100%}}
+@media(prefers-reduced-motion:reduce){body{animation:none;background-position:center}}
