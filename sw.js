@@ -58,7 +58,7 @@ self.addEventListener("notificationclick", event => {
 });
 
 const CACHE_PREFIX = "primetalk-shell-";
-const CACHE_NAME = "primetalk-shell-v33";
+const CACHE_NAME = "primetalk-shell-v34";
 const APP_SHELL = [
   "./",
   "./index.html",
