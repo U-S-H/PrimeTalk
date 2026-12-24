@@ -12,6 +12,9 @@ import { enablePushNotifications, cacheChatNotificationPreference } from "./noti
 const $ = (s) => document.querySelector(s);
 const profileCache = new Map();
 const REACTIONS = ["❤️","😂","👍","😮","😢","🔥"];
+function withStartupTimeout(task,ms,label){return Promise.race([Promise.resolve(task),new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+" timed out. Check your internet connection and Firestore setup.")),ms))]);}
+let startupAuthResolved=false;
+const startupFailsafe=setTimeout(()=>{if(startupAuthResolved)return;const loader=$("#app-loader");if(!loader)return;const note=loader.querySelector(".loader-status");if(note)note.textContent="Still connecting to PrimeTalk…";let retry=loader.querySelector(".loader-retry");if(!retry){retry=document.createElement("button");retry.className="loader-retry";retry.type="button";retry.textContent="Retry connection";retry.addEventListener("click",()=>location.reload());loader.appendChild(retry);}},15000);
 const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
 let currentUser = null, myProfile = null, activeView = "chats", activeChatId = null;
 let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [];
@@ -913,28 +916,29 @@ $("#search-input").addEventListener("input",e=>{
 });
 
 onAuthStateChanged(auth,async user=>{
+  startupAuthResolved=true;clearTimeout(startupFailsafe);
   if(!user){window.location.href="./";return;}
   currentUser=user;
   try{
     const profileRef=doc(db,"publicProfiles",user.uid);
-    let profileSnap=await getDoc(profileRef);
+    let profileSnap=await withStartupTimeout(getDoc(profileRef),12000,"Profile loading");
     if(!profileSnap.exists()){
       const base=(user.displayName||"member").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,14)||"member";
       const handle=base+user.uid.slice(-5).toLowerCase();
-      await setDoc(profileRef,{uid:user.uid,displayName:user.displayName||"PrimeTalk member",handle,photoURL:"",bio:"",createdAt:serverTimestamp()});
-      profileSnap=await getDoc(profileRef);
+      await withStartupTimeout(setDoc(profileRef,{uid:user.uid,displayName:user.displayName||"PrimeTalk member",handle,photoURL:"",bio:"",createdAt:serverTimestamp()}),10000,"Profile setup");
+      profileSnap=await withStartupTimeout(getDoc(profileRef),10000,"Profile refresh");
     }
     myProfile=profileSnap.data();profileCache.set(user.uid,myProfile);
     $("#my-name").textContent=myProfile.displayName||"PrimeTalk member";
     $("#my-handle").textContent="@"+myProfile.handle;
     $("#my-avatar").textContent=initials(myProfile.displayName);
     if(myProfile.photoURL){$("#my-avatar").style.backgroundImage="url("+JSON.stringify(myProfile.photoURL)+")";$("#my-avatar").style.backgroundSize="cover";$("#my-avatar").textContent="";}
-    await setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true});
+    setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true}).catch(err=>console.warn("PrimeTalk presence sync:",err));
     window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
     initCallFeatures(rtdb,user);
-    await handleGroupInviteLink();
+    await withStartupTimeout(handleGroupInviteLink(),7000,"Group invite check");
     initAppBackNavigation();
     showView("chats");
-    setTimeout(()=>document.body.classList.add("app-ready"),420);
-  }catch(err){showEmpty("Setup error: "+err.message+" — check Firestore rules.");document.body.classList.add("app-ready");}
+    requestAnimationFrame(()=>document.body.classList.add("app-ready"));
+  }catch(err){console.error("PrimeTalk startup failed:",err);showEmpty("Could not finish loading: "+err.message+" Please check your connection, then refresh.");document.body.classList.add("app-ready");}
 });
