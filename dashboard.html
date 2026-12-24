@@ -70,7 +70,7 @@
         var loader = document.getElementById("app-loader");
         if (!loader || document.body.classList.contains("app-ready")) return;
         var status = loader.querySelector(".loader-status");
-        if (status) status.textContent = "App startup error. Check your connection and retry.";
+        if (status) status.textContent = ("Startup detail: " + String(message || "Unknown script error")).slice(0, 180);
         if (!loader.querySelector(".loader-retry")) {
           var retry = document.createElement("button");
           retry.type = "button";
@@ -81,8 +81,14 @@
         }
         console.error("PrimeTalk startup:", message);
       }
-      window.addEventListener("error", function (event) { recover(event.message || "Script loading failed"); });
-      window.addEventListener("unhandledrejection", function (event) { recover(event.reason && event.reason.message || "Startup request failed"); });
+      window.addEventListener("error", function (event) {
+        var target = event.target && (event.target.src || event.target.href);
+        recover(target ? "Could not load " + target : (event.message || "Script runtime error"));
+      }, true);
+      window.addEventListener("unhandledrejection", function (event) {
+        var reason = event.reason;
+        recover(reason && (reason.stack || reason.message) || String(reason || "Startup request failed"));
+      });
       window.addEventListener("primetalk-ready", function () { clearTimeout(timer); });
     })();
   </script>
