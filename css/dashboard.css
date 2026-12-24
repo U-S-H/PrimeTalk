@@ -553,3 +553,79 @@ body{
 /* Compact, understated product attribution */
 .app-loader .loader-credit{display:block;margin-top:9px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:rgba(165,180,205,.62);font:500 9px/1.4 "DM Sans",system-ui,sans-serif;letter-spacing:.15px;backdrop-filter:none}
 .app-loader .loader-credit strong{font:600 9px/1.4 "DM Sans",system-ui,sans-serif;color:rgba(205,216,235,.78);letter-spacing:.1px}
+
+
+/* Desktop workspace refinement — keep the mobile layout untouched */
+@media (min-width: 1024px) {
+  html, body { min-height: 100%; }
+  body { min-height: 100dvh; overflow: hidden; }
+  .app-shell {
+    width: 100%;
+    max-width: 1920px;
+    height: 100dvh;
+    min-height: 620px;
+    grid-template-columns: 264px minmax(0, 1fr);
+    margin: 0 auto;
+    overflow: hidden;
+  }
+  .sidebar {
+    height: 100%;
+    min-height: 0;
+    position: relative;
+    padding: 30px 20px 22px;
+    overflow-y: auto;
+  }
+  .me-card { margin: 30px 0 28px; }
+  .main-panel {
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: clamp(24px, 2.5vw, 44px) clamp(26px, 3vw, 56px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .main-header {
+    flex: 0 0 auto;
+    margin-bottom: 22px;
+  }
+  .main-header h1 { font-size: clamp(27px, 2vw, 34px); }
+  .content-grid {
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+    grid-template-columns: minmax(285px, 340px) minmax(0, 1fr);
+    border-radius: 20px;
+  }
+  .list-panel, .chat-panel { min-height: 0; }
+  .search-wrap { margin: 20px 18px 22px; }
+  .search-wrap input { font-size: 13px; }
+  .list-heading { font-size: 10px; }
+  .items-list { padding: 0 10px 10px; }
+  .person-row { gap: 12px; padding: 13px 11px; }
+  .person-avatar { width: 42px; height: 42px; flex-basis: 42px; }
+  .person-meta strong { font-size: 13px; }
+  .person-meta small { font-size: 11px; }
+  .add-friend-box { margin: 14px; padding: 15px; }
+  .add-friend-box b { font-size: 12px; }
+  .add-friend-box small { font-size: 10px; }
+  .chat-head { padding: 18px 24px; }
+  .chat-head-meta strong { font-size: 14px; }
+  .chat-head-meta small { font-size: 11px; }
+  .messages { padding: 26px clamp(24px, 3vw, 52px); gap: 12px; }
+  .message { max-width: min(72%, 620px); padding: 12px 16px; font-size: 13px; line-height: 1.6; }
+  .message small { font-size: 9px; }
+  .message-form { padding: 18px 22px; gap: 12px; }
+  .message-form input { padding: 14px 16px; font-size: 13px; }
+  .message-form button { min-height: 46px; padding: 0 22px; }
+  .welcome-state { max-width: 480px; }
+  .welcome-state h2 { font-size: 22px; }
+  .welcome-state p { font-size: 13px; }
+}
+@media (min-width: 681px) and (max-width: 1023px) {
+  body { overflow: auto; }
+  .app-shell { min-height: 100dvh; }
+  .main-panel { min-width: 0; }
+  .content-grid { height: calc(100dvh - 130px); min-height: 480px; }
+}
