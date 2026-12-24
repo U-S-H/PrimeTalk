@@ -1,13 +1,13 @@
 import { auth, db, rtdb } from "./firebase.js";
 import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc, deleteField,
   query, where, onSnapshot, serverTimestamp, limit, orderBy, startAt, endAt, deleteDoc, Timestamp,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 import { initCallFeatures, setActiveCallChat } from "./calls.js";
-import { enablePushNotifications } from "./notifications.js";
+import { enablePushNotifications, cacheChatNotificationPreference } from "./notifications.js";
 
 const $ = (s) => document.querySelector(s);
 const profileCache = new Map();
@@ -674,11 +674,11 @@ async function revokeGroupInvite(chatId,data){
 async function saveGroupMutePreference(chatId,muted){
   const ref=doc(db,"users",currentUser.uid,"chatPrefs",chatId);
   await setDoc(ref,{muted,updatedAt:serverTimestamp()},{merge:true});
-  $("#group-mute-state").textContent=muted?"Group notifications are muted on this account.":"Notifications are on for this group.";
+  cacheChatNotificationPreference(chatId,muted).catch(()=>{});$("#group-mute-state").textContent=muted?"Group notifications are muted on this device.":"Notifications are on for this group.";
   $("#group-mute-toggle").textContent=muted?"Unmute group notifications":"Mute group notifications";
 }
 async function loadGroupMutePreference(chatId){
-  try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chatPrefs",chatId)),muted=snap.exists()&&snap.data().muted===true;$("#group-mute-state").textContent=muted?"Group notifications are muted on this account.":"Notifications are on for this group.";$("#group-mute-toggle").textContent=muted?"Unmute group notifications":"Mute group notifications";}
+  try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chatPrefs",chatId)),muted=snap.exists()&&snap.data().muted===true;cacheChatNotificationPreference(chatId,muted).catch(()=>{});$("#group-mute-state").textContent=muted?"Group notifications are muted on this device.":"Notifications are on for this group.";$("#group-mute-toggle").textContent=muted?"Unmute group notifications":"Mute group notifications";}
   catch(e){$("#group-mute-state").textContent="Could not load notification preference.";}
 }
 async function renderGroupInvite(chatId,data){
@@ -719,7 +719,7 @@ async function handleGroupInviteLink(){
 let groupInfoContext=null;
 async function openGroupInfo(chatId,data){
   groupInfoContext={chatId,data};groupMemberSelections.clear();renderSelectedGroupPeople();$("#group-add-input").value="";$("#group-add-results").innerHTML="";
-  const members=data.members||[],admins=data.admins||[data.createdBy];
+  const members=data.members||[],admins=data.admins||[data.createdBy],isAdmin=admins.includes(currentUser.uid),canEditInfo=isAdmin||data.allowMembersEditInfo===true;
   $("#group-info-title").textContent=data.name||"Group";
   $("#group-info-summary").textContent=members.length+" members · "+(admins.includes(currentUser.uid)?"You are an admin":"Group member");
   $("#group-rename-input").value=data.name||"";
@@ -731,7 +731,9 @@ async function openGroupInfo(chatId,data){
   $("#group-members-add-toggle").disabled=!canEditGroup;$("#group-members-edit-toggle").disabled=!canEditGroup;
   loadGroupMutePreference(chatId);
   $("#group-photo-input").value="";
-  $("#group-save-settings-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
+  $("#group-save-settings-btn").classList.toggle("hidden",!canEditInfo);
+  ["#group-rename-input","#group-description-input"].forEach(sel=>$(sel).disabled=!canEditInfo);
+  $("#group-announcements-only").disabled=!isAdmin;$("#group-photo-input").disabled=!isAdmin;
   $("#group-rename-btn").classList.add("hidden");
 
   $("#group-add-input").disabled=data.allowMembersToAdd===false&&!admins.includes(currentUser.uid);
@@ -756,15 +758,15 @@ async function openGroupInfo(chatId,data){
 }
 async function saveGroupSettings(){
   if(!groupInfoContext)return;
-  const {chatId,data}=groupInfoContext,admins=data.admins||[data.createdBy];
-  if(!admins.includes(currentUser.uid))return;
-  const name=$("#group-rename-input").value.trim(),description=$("#group-description-input").value.trim(),announcementsOnly=$("#group-announcements-only").checked,allowMembersToAdd=$("#group-members-add-toggle").checked,allowMembersEditInfo=$("#group-members-edit-toggle").checked,file=$("#group-photo-input").files[0];
+  const {chatId,data}=groupInfoContext,admins=data.admins||[data.createdBy],isAdmin=admins.includes(currentUser.uid);
+  if(!isAdmin&&!data.allowMembersEditInfo)return;
+  const name=$("#group-rename-input").value.trim(),description=$("#group-description-input").value.trim(),announcementsOnly=$("#group-announcements-only").checked,allowMembersToAdd=$("#group-members-add-toggle").checked,allowMembersEditInfo=$("#group-members-edit-toggle").checked,file=isAdmin?$("#group-photo-input").files[0]:null;
   if(!name){$("#group-info-feedback").textContent="Group name is required.";return;}
   try{
-    const patch={name,description,announcementsOnly,allowMembersToAdd,allowMembersEditInfo,updatedAt:serverTimestamp()};
+    const patch=isAdmin?{name,description,announcementsOnly,allowMembersToAdd,allowMembersEditInfo,updatedAt:serverTimestamp()}:{name,description,updatedAt:serverTimestamp()};
     if(file)patch.groupPhoto=await compressImage(file,240000);
     await updateDoc(doc(db,"chats",chatId),patch);
-    const updated={...data,name,description,announcementsOnly,allowMembersToAdd,allowMembersEditInfo,...(patch.groupPhoto?{groupPhoto:patch.groupPhoto}:{})};
+    const updated={...data,name,description,...(isAdmin?{announcementsOnly,allowMembersToAdd,allowMembersEditInfo}:{}),...(patch.groupPhoto?{groupPhoto:patch.groupPhoto}:{})};
     groupInfoContext.data=updated;
     toast("Group settings saved.");
     $("#group-info-dialog").close();
