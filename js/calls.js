@@ -288,7 +288,7 @@ async function startCall(kind) {
 }
 
 async function answerCall() {
-  if (!callRef || !peer || answering) return;
+  if (!callRef || !peer || answering || callRole !== "callee" || !incoming) return;
   answering = true;
   try {
     $("answer-call").disabled = true;
@@ -390,8 +390,10 @@ function handleIncomingSnapshot(snapshot) {
   const item = candidates[0];
   const data = item.data();
   callRef = item.ref;
+  if (data.calleeUid !== myUid || data.callerUid === myUid) return;
   callType = data.kind === "video" ? "video" : "audio";
   incoming = true;
+  callRole = "callee";
   createPeer();
   showCallScreen(data.callerName || "PrimeTalk member",
     "INCOMING " + callType.toUpperCase() + " CALL", true, data.callerPhotoURL || "");
