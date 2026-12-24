@@ -11,15 +11,34 @@ firebase.initializeApp({
 });
 const messaging = firebase.messaging();
 messaging.onBackgroundMessage(payload => {
-  const title = payload.notification?.title || payload.data?.title || "New message on PrimeTalk";
-  self.registration.showNotification(title, {
-    body: payload.notification?.body || payload.data?.body || "You have a new message.",
-    data: { url: payload.data?.url || "./dashboard.html" }
-  });
+  const data = payload.data || {};
+  const isCall = data.type === "incoming_call";
+  const title = payload.notification?.title || data.title || "New message on PrimeTalk";
+  const options = {
+    body: payload.notification?.body || data.body || "You have a new message.",
+    icon: "./192.png",
+    badge: "./192.png",
+    tag: isCall ? "call-" + (data.callId || "incoming") : undefined,
+    renotify: isCall,
+    requireInteraction: isCall,
+    vibrate: isCall ? [500, 250, 500, 250, 800] : [150, 100, 150],
+    data: { url: data.url || "./dashboard.html", isCall, callId: data.callId || "", chatId: data.chatId || "" }
+  };
+  if (isCall) options.actions = [
+    { action: "answer", title: "Answer" },
+    { action: "decline", title: "Decline" }
+  ];
+  self.registration.showNotification(title, options);
 });
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  const target = event.notification.data?.url || "./dashboard.html";
+  const info = event.notification.data || {};
+  const targetUrl = new URL(info.url || "./dashboard.html", self.location.origin);
+  if (info.isCall && (event.action === "answer" || event.action === "decline")) {
+    targetUrl.searchParams.set("callAction", event.action);
+    if (info.callId) targetUrl.searchParams.set("incomingCall", info.callId);
+  }
+  const target = targetUrl.href;
   event.waitUntil((async () => {
     const windows = await clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of windows) {
