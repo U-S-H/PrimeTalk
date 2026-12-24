@@ -80,6 +80,7 @@ function showView(view, fromPop = false) {
   }
   activeView = view;
   document.querySelector(".app-shell")?.classList.remove("chat-open");
+  document.querySelector(".app-shell")?.classList.toggle("status-open",view==="statuses");
   document.querySelectorAll(".nav-item,.mobile-nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
   const titles = {chats:"Messages",friends:"Friends",requests:"Friend requests",groups:"Your groups",statuses:"Updates"};
   const headings = {chats:"RECENT CONVERSATIONS",friends:"YOUR FRIENDS",requests:"PENDING REQUESTS",groups:"GROUP CONVERSATIONS",statuses:"STATUS UPDATES"};
@@ -170,6 +171,16 @@ async function openStatusViewer(status,allStatuses){
     media.src=status.mediaURL;media.className="status-viewer-media";if(status.mediaType==="video"){media.controls=true;media.autoplay=true;media.playsInline=true;}else media.alt="Status photo";root.appendChild(media);
   }
   if(status.text){const text=document.createElement("p");text.className="status-viewer-text";text.textContent=status.text;root.appendChild(text);}
+  const views=$("#status-viewer-views");views.innerHTML="";
+  if(status.ownerUid===currentUser.uid){
+    try{
+      const viewSnap=await getDocs(collection(db,"users",status.ownerUid,"statuses",status.id,"views"));
+      const label=document.createElement("small");label.className="status-view-count";label.textContent="◉ "+viewSnap.size+" views";views.appendChild(label);
+      viewSnap.forEach(v=>{const item=document.createElement("small");item.className="status-viewer-name";item.textContent=v.data().viewerName||"Friend";views.appendChild(item);});
+    }catch(err){console.warn("Could not load status viewers",err);}
+  }else{
+    try{await setDoc(doc(db,"users",status.ownerUid,"statuses",status.id,"views",currentUser.uid),{viewerUid:currentUser.uid,viewerName:myProfile?.displayName||"Friend",viewedAt:serverTimestamp()},{merge:true});}catch(err){console.warn("Could not record status view",err);}
+  }
   const reactions=$("#status-viewer-reactions");reactions.innerHTML="";
   ["❤️","😂","😮","😢","🔥","👍"].forEach(emoji=>{const b=document.createElement("button");b.type="button";b.textContent=emoji;b.setAttribute("aria-label","React "+emoji);b.addEventListener("click",async()=>{try{await updateDoc(doc(db,"users",status.ownerUid,"statuses",status.id),{["reactions."+currentUser.uid]:emoji});status.reactions={...(status.reactions||{}),[currentUser.uid]:emoji};b.classList.add("selected");toast("Reaction sent.");}catch(err){toast(err.message);}});reactions.appendChild(b);});
   const replyForm=$("#status-reply-form");replyForm.classList.toggle("hidden",status.ownerUid===currentUser.uid);
