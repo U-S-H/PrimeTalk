@@ -414,11 +414,34 @@ async function openChat(chatId, data, fromPop = false) {
       });
       const more=document.createElement("button");more.type="button";more.textContent="···";more.setAttribute("aria-label","More message options");more.title="More options";more.addEventListener("click",()=>showMessageMenu(d.id,m,sender,chatId));
       actions.append(reply,react,copy,more);body.appendChild(actions);
-      let pressTimer=null,startX=0,startY=0,held=false;
+      let pressTimer=null,startX=0,startY=0,held=false,swiping=false;
+      const resetSwipe=()=>{el.style.transform="";el.classList.remove("swiping","swipe-reply-ready");};
+      const beginReply=()=>setReplyDraft(d.id,sender.displayName||"Member",m.text||"Attachment");
       el.addEventListener("dblclick",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:"❤️"});}catch(err){toast(err.message);}});
-      el.addEventListener("touchstart",e=>{startX=e.touches[0].clientX;startY=e.touches[0].clientY;held=false;pressTimer=setTimeout(()=>{held=true;showMessageMenu(d.id,m,sender,chatId);},550);},{passive:true});
-      el.addEventListener("touchmove",e=>{if(Math.abs(e.touches[0].clientX-startX)>12||Math.abs(e.touches[0].clientY-startY)>12)clearTimeout(pressTimer);},{passive:true});
-      el.addEventListener("touchend",e=>{clearTimeout(pressTimer);if(held)return;const dx=e.changedTouches[0].clientX-startX;if(dx < -65){window.replyDraft={id:d.id,senderName:sender.displayName||"Member",text:m.text||"Attachment"};const field=$("#message-input");field.placeholder="Replying to "+window.replyDraft.senderName+"…";field.focus();}else if(dx>65){updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:"❤️"}).catch(err=>toast(err.message));}});
+      el.addEventListener("touchstart",e=>{
+        if(e.touches.length!==1)return;
+        startX=e.touches[0].clientX;startY=e.touches[0].clientY;held=false;swiping=false;
+        pressTimer=setTimeout(()=>{held=true;resetSwipe();showMessageMenu(d.id,m,sender,chatId);},520);
+      },{passive:true});
+      el.addEventListener("touchmove",e=>{
+        if(e.touches.length!==1)return;
+        const dx=e.touches[0].clientX-startX,dy=e.touches[0].clientY-startY;
+        if(Math.abs(dx)>Math.abs(dy)*1.15&&Math.abs(dx)>10){
+          clearTimeout(pressTimer);swiping=true;
+          const offset=Math.max(-76,Math.min(76,dx*.48));
+          el.style.transform="translateX("+offset+"px)";
+          el.classList.add("swiping");
+          el.classList.toggle("swipe-reply-ready",Math.abs(dx)>54);
+        }else if(Math.abs(dy)>12){clearTimeout(pressTimer);}
+      },{passive:true});
+      el.addEventListener("touchend",e=>{
+        clearTimeout(pressTimer);
+        if(held){resetSwipe();return;}
+        const dx=e.changedTouches[0].clientX-startX;
+        if(swiping&&Math.abs(dx)>54){beginReply();}
+        resetSwipe();swiping=false;
+      },{passive:true});
+      el.addEventListener("touchcancel",()=>{clearTimeout(pressTimer);resetSwipe();swiping=false;});
       el.addEventListener("contextmenu",e=>{e.preventDefault();showMessageMenu(d.id,m,sender,chatId);});
       if(m.reactions){const grouped={};Object.entries(m.reactions).forEach(([uid,emoji])=>{if(emoji)grouped[emoji]=(grouped[emoji]||0)+1;});const line=document.createElement("div");line.className="message-reactions";Object.entries(grouped).forEach(([emoji,count])=>{const chip=document.createElement("span");chip.className="reaction-chip"+(m.reactions[currentUser.uid]===emoji?" mine-reaction":"");chip.textContent=emoji+(count>1?" "+count:"");line.appendChild(chip);});body.appendChild(line);}
       el.append(avatar,body);messagesEl.appendChild(el);
