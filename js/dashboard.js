@@ -1,4 +1,4 @@
-import { auth, db } from "./firebase.js";
+import { auth, db, rtdb } from "./firebase.js";
 import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
@@ -26,7 +26,6 @@ function initials(name="P") { return name.trim().slice(0,1).toUpperCase() || "P"
 function compressImage(file,maxBytes=280000){return new Promise((resolve,reject)=>{if(!file.type.startsWith("image/"))return reject(new Error("Please choose an image file."));const reader=new FileReader();reader.onerror=()=>reject(new Error("Could not read image."));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error("Invalid image."));img.onload=()=>{const canvas=document.createElement("canvas");const scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);let quality=.82;const encode=()=>{const data=canvas.toDataURL("image/jpeg",quality);if(data.length>maxBytes*1.37&&quality>.35){quality-=.1;return encode();}if(data.length>maxBytes*1.37)return reject(new Error("Image too large. Choose a smaller photo."));resolve(data);};encode();};img.src=reader.result;};reader.readAsDataURL(file);});}
 function showEmpty(text) { list.innerHTML = '<div class="empty-state">'+safeText(text)+'</div>'; }
 
-// Keep Android/browser Back inside PrimeTalk instead of leaving the dashboard.
 let appHistoryReady = false;
 function closeActiveChat() {
   if (!activeChatId) return;
@@ -446,7 +445,7 @@ onAuthStateChanged(auth,async user=>{
     if(myProfile.photoURL){$("#my-avatar").style.backgroundImage="url("+JSON.stringify(myProfile.photoURL)+")";$("#my-avatar").style.backgroundSize="cover";$("#my-avatar").textContent="";}
     await setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true});
     window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
-    initCallFeatures(db,user);
+    initCallFeatures(rtdb,user);
     initAppBackNavigation();
     showView("chats");
   }catch(err){showEmpty("Setup error: "+err.message+" — check Firestore rules.");}
