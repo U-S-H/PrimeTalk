@@ -25,6 +25,24 @@ function safeText(value="") { return String(value).replace(/[&<>"']/g, c => ({"&
 function initials(name="P") { return name.trim().slice(0,1).toUpperCase() || "P"; }
 function compressImage(file,maxBytes=280000){return new Promise((resolve,reject)=>{if(!file.type.startsWith("image/"))return reject(new Error("Please choose an image file."));const reader=new FileReader();reader.onerror=()=>reject(new Error("Could not read image."));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error("Invalid image."));img.onload=()=>{const canvas=document.createElement("canvas");const scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);let quality=.82;const encode=()=>{const data=canvas.toDataURL("image/jpeg",quality);if(data.length>maxBytes*1.37&&quality>.35){quality-=.1;return encode();}if(data.length>maxBytes*1.37)return reject(new Error("Image too large. Choose a smaller photo."));resolve(data);};encode();};img.src=reader.result;};reader.readAsDataURL(file);});}
 function showEmpty(text) { list.innerHTML = '<div class="empty-state">'+safeText(text)+'</div>'; }
+
+// Keep Android/browser Back inside PrimeTalk instead of leaving the dashboard.
+let appHistoryReady = false;
+function closeActiveChat() {
+  if (!activeChatId) return;
+  activeChatId = null;
+  document.querySelector(".app-shell")?.classList.remove("chat-open");
+}
+function initAppBackNavigation() {
+  if (appHistoryReady) return;
+  appHistoryReady = true;
+  history.replaceState({ primetalkApp: true }, "", location.href);
+  history.pushState({ primetalkApp: true }, "", location.href);
+  window.addEventListener("popstate", () => {
+    if (activeChatId) closeActiveChat();
+    history.pushState({ primetalkApp: true }, "", location.href);
+  });
+}
 function stopActiveListeners() { if (stopList) stopList(); stopList = null; }
 function showView(view) {
   activeView = view;
@@ -122,6 +140,7 @@ async function openDirectChat(otherUid, otherName, otherPhoto) {
   await openChat(chatId,{id:chatId,isGroup:false,members,memberNames:{[otherUid]:otherName}});
 }
 async function openChat(chatId, data) {
+  if (activeChatId !== chatId) history.pushState({ primetalkChat: chatId }, "", location.href);
   activeChatId=chatId;
   document.querySelector(".app-shell")?.classList.add("chat-open");
   updateDoc(doc(db,"chats",chatId),{["lastRead."+currentUser.uid]:serverTimestamp()}).catch(err=>console.warn("Read receipt update failed:",err));
@@ -138,7 +157,7 @@ async function openChat(chatId, data) {
   if(stopChatMeta) stopChatMeta(); if(stopPresence) stopPresence();
   setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName, myPhotoURL:myProfile?.photoURL || ""});
   chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><button type="button" class="chat-profile-open" id="chat-profile-open"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span></button><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><button type="button" id="call-history-toggle" class="call-btn" title="Call history" aria-label="Call history">◷</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
-  $("#chat-back-btn")?.addEventListener("click",()=>document.querySelector(".app-shell")?.classList.remove("chat-open"));
+  $("#chat-back-btn")?.addEventListener("click",()=>{ if (activeChatId) history.back(); else closeActiveChat(); });
   if(otherUid) $("#chat-profile-open")?.addEventListener("click",()=>showProfile(otherUid));
   if(chatPartnerProfile?.photoURL){const av=$("#chat-profile-open .person-avatar");av.style.backgroundImage="url("+JSON.stringify(chatPartnerProfile.photoURL)+")";av.classList.add("has-photo");av.textContent="";}
   $("#call-history-toggle").addEventListener("click",async()=>{
@@ -412,6 +431,7 @@ onAuthStateChanged(auth,async user=>{
     await setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true});
     window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
     initCallFeatures(db,user);
+    initAppBackNavigation();
     showView("chats");
   }catch(err){showEmpty("Setup error: "+err.message+" — check Firestore rules.");}
 });
