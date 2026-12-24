@@ -74,6 +74,14 @@ service cloud.firestore {
         && request.resource.data.reactions[request.auth.uid] in ['❤️','😂','😮','😢','🔥','👍'];
       allow delete: if isSelf(uid);
 
+      match /views/{viewerUid} {
+        allow read: if signedIn() && (request.auth.uid == uid || request.auth.uid == viewerUid);
+        allow create, update: if statusFriend()
+          && viewerUid == request.auth.uid
+          && request.resource.data.viewerUid == request.auth.uid;
+        allow delete: if false;
+      }
+
       match /replies/{replyId} {
         allow read: if signedIn()
           && (request.auth.uid == uid || resource.data.senderUid == request.auth.uid);
