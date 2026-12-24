@@ -220,6 +220,16 @@ export function initCallFeatures(db, user) {
     stopLocalCandidates = onSnapshot(collection(callDoc.ref, "callerCandidates"), s => s.docChanges().forEach(change => {
       if (change.type === "added") addRemoteCandidate(change.doc.data());
     }));
+    const callUrl = new URL(window.location.href);
+    const requestedAction = callUrl.searchParams.get("callAction");
+    const requestedCallId = callUrl.searchParams.get("incomingCall");
+    if (requestedCallId === callDoc.id && requestedAction) {
+      callUrl.searchParams.delete("callAction");
+      callUrl.searchParams.delete("incomingCall");
+      window.history.replaceState(window.history.state, "", callUrl.pathname + callUrl.search + callUrl.hash);
+      if (requestedAction === "answer") answerIncoming();
+      else if (requestedAction === "decline") finishCall(true, "declined");
+    }
     getDoc(doc(dbRef,"publicProfiles",data.callerUid)).then(async p=>{if(p.exists()&&currentCallRef?.id===callDoc.id){const profile=p.data();showOverlay(profile.displayName||data.callerName,"INCOMING "+callKind.toUpperCase()+" CALL",true,profile.photoURL||"");}}).catch(()=>{});
   }, err => {
     console.error("Incoming call listener:", err);
