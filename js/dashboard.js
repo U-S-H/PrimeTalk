@@ -17,7 +17,7 @@ let startupAuthResolved=false;
 const startupFailsafe=setTimeout(()=>{if(startupAuthResolved)return;const loader=$("#app-loader");if(!loader)return;const note=loader.querySelector(".loader-status");if(note)note.textContent="Could not verify your session. Please sign in again.";let retry=loader.querySelector(".loader-retry");if(!retry){retry=document.createElement("button");retry.className="loader-retry";retry.type="button";retry.textContent="Back to sign in";retry.addEventListener("click",()=>location.replace("./"));loader.appendChild(retry);}},12000);
 const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
 let currentUser = null, myProfile = null, activeView = "chats", activeChatId = null;
-let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [], presenceHeartbeatTimer = null;
+let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [], presenceHeartbeatTimer = null, listPresenceUnsubs = [];
 
 // Register auth immediately so later UI setup errors cannot strand the startup loader.
 onAuthStateChanged(auth,async user=>{
@@ -275,6 +275,7 @@ $("#close-status-viewer").addEventListener("click",()=>{$("#status-viewer-dialog
 $("#status-viewer-dialog").addEventListener("close",()=>{if(statusReplyUnsub){statusReplyUnsub();statusReplyUnsub=null;}activeStatus=null;});
 
 function renderRows(rows, kind) {
+  listPresenceUnsubs.forEach(unsub=>unsub());listPresenceUnsubs=[];
   if (!rows.length) {
     const messages = {chats:"No conversations yet. Add a friend to start chatting.",groups:"No groups yet. Create one and invite your friends.",friends:"Your friend list is empty. Find someone by their handle.",requests:"No pending friend requests."};
     showEmpty(messages[kind]); return;
@@ -287,6 +288,8 @@ function renderRows(rows, kind) {
     const subtitle = row.subtitle || (kind === "requests" ? "Wants to connect with you" : row.lastMessage || row.handle || "");
     const avatar=document.createElement("span");avatar.className="person-avatar";
     if(row.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(row.photoURL)+")";avatar.classList.add("has-photo");}else avatar.textContent=initials(title);
+    const presenceUid=kind==="friends"?row.uid:(kind==="chats"?row.members?.find(uid=>uid!==currentUser.uid):null);
+    if(presenceUid){const dot=document.createElement("span");dot.className="presence-dot";dot.setAttribute("aria-label","Offline");avatar.appendChild(dot);const unsub=onSnapshot(doc(db,"presence",presenceUid),snap=>{const p=snap.data(),lastSeen=p?.lastSeen?.toDate?p.lastSeen.toDate():null,online=p?.state==="online"&&!!lastSeen&&Date.now()-lastSeen.getTime()<120000;dot.classList.toggle("is-online",online);dot.setAttribute("aria-label",online?"Online":"Offline");dot.title=online?"Online":"Offline";});listPresenceUnsubs.push(unsub);}
     const meta=document.createElement("span");meta.className="person-meta";const strong=document.createElement("strong");strong.textContent=title;const small=document.createElement("small");small.textContent=subtitle;meta.append(strong,small);button.append(avatar,meta);
     if ((kind === "chats" || kind === "groups") && row.unread) {
       const badge = document.createElement("span"); badge.className="unread-badge"; badge.textContent="New"; button.appendChild(badge);
