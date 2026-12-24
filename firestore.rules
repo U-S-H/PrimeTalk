@@ -176,7 +176,7 @@ service cloud.firestore {
           || (resource.data.isGroup == true
             && resource.data.allowMembersEditInfo == true
             && request.auth.uid in resource.data.members
-            && request.auth.uid !in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins)
+            && !(request.auth.uid in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins))
             && request.resource.data.members == resource.data.members
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','updatedAt'])
             && request.resource.data.name is string
