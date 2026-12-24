@@ -1,6 +1,6 @@
 import { auth, rtdb } from "./firebase.js";
 import {
-  ref, push, set, update, get, onValue, onChildAdded, serverTimestamp
+  ref, push, set, update, get, onValue, onChildAdded, onDisconnect, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
 const PUSH_URL = "https://primetalk-call-push.nazimkhan01123.workers.dev";
@@ -18,7 +18,7 @@ let callId = null, callRef = null, peer = null, localMedia = null, remoteMedia =
 let callType = "audio", incoming = false, answering = false, muted = false, cameraDisabled = false, callRole = "none";
 let stopCallMeta = null, stopCandidates = null, stopIncoming = null;
 let queuedCandidates = [], ringInterval = null, ringAudio = null, ringToken = 0, noAnswerTimer = null, startedAt = 0;
-let callSessionId = 0;
+let callSessionId = 0, metaSessionId = 0;
 const dismissedCallIds = new Set();
 
 function isSafePhotoUrl(url) {
@@ -42,7 +42,7 @@ function buildCallScreen() {
       <p id="call-detail" class="call-detail">Calling…</p>
       <div class="call-videos">
         <video id="remote-video" autoplay playsinline></video>
-        <audio id="remote-audio" autoplay></audio>
+        <audio id="remote-audio" autoplay playsinline></audio>
         <video id="local-video" autoplay muted playsinline></video>
       </div>
       <div class="call-actions">
@@ -70,10 +70,18 @@ function buildCallScreen() {
   });
 }
 
+function syncVideoLayout() {
+  const isVideo = callType === "video";
+  const overlay = $("call-overlay");
+  if (overlay) overlay.dataset.callKind = isVideo ? "video" : "audio";
+  $("remote-video")?.classList.toggle("audio-only", !isVideo);
+  $("local-video")?.classList.toggle("audio-only", !isVideo);
+}
+
 function showCallScreen(name, state, isIncoming = false, photo = "") {
   buildCallScreen();
   const overlay = $("call-overlay");
-  overlay.dataset.callKind = callType === "video" ? "video" : "audio";
+  syncVideoLayout();
   overlay.classList.remove("hidden");
   $("call-person").textContent = name || "PrimeTalk member";
 
@@ -141,26 +149,55 @@ function ring() {
 }
 
 function stopSubscriptions() {
+  metaSessionId++;
   stopCallMeta?.();
   stopCandidates?.();
   stopCallMeta = stopCandidates = null;
 }
 
+function bindDisconnectCleanup(targetRef) {
+  if (!targetRef) return;
+  try {
+    onDisconnect(targetRef).update({
+      status: "ended",
+      endReason: "disconnected",
+      endedBy: myUid || ""
+    }).catch(() => {});
+  } catch {}
+}
+
 function createPeer() {
   peer = new RTCPeerConnection(RTC_CONFIG);
   remoteMedia = new MediaStream();
-  $("remote-video").srcObject = remoteMedia;
-  $("remote-audio").srcObject = remoteMedia;
-  $("remote-video").muted = true;
-  $("remote-video").classList.toggle("audio-only", callType !== "video");
+  const remoteVideo = $("remote-video");
+  const remoteAudio = $("remote-audio");
+  if (remoteVideo) {
+    remoteVideo.srcObject = remoteMedia;
+    remoteVideo.muted = callType !== "video";
+  }
+  if (remoteAudio) remoteAudio.srcObject = remoteMedia;
+  syncVideoLayout();
 
   peer.ontrack = event => {
-    const tracks = event.streams?.[0]?.getTracks?.() || [event.track];
+    const tracks = event.streams?.[0]?.getTracks?.() || (event.track ? [event.track] : []);
     for (const track of tracks) {
-      if (track && !remoteMedia.getTracks().some(t => t.id === track.id)) remoteMedia.addTrack(track);
+      if (track && !remoteMedia.getTracks().some(t => t.id === track.id)) {
+        remoteMedia.addTrack(track);
+      }
+      if (track?.kind === "video") {
+        callType = "video";
+        syncVideoLayout();
+      }
     }
-    $("remote-video").play?.().catch(() => {});
-    $("remote-audio").play?.().catch(() => {});
+    if (remoteVideo) {
+      remoteVideo.srcObject = remoteMedia;
+      remoteVideo.muted = false;
+      remoteVideo.play?.().catch(() => {});
+    }
+    if (remoteAudio) {
+      remoteAudio.srcObject = remoteMedia;
+      remoteAudio.play?.().catch(() => {});
+    }
   };
 
   peer.onconnectionstatechange = () => {
@@ -168,7 +205,7 @@ function createPeer() {
     if (peer.connectionState === "connected") {
       $("call-state").textContent = callType.toUpperCase() + " CALL · CONNECTED";
       $("call-detail").textContent = "Call connected";
-    } else if (["failed", "disconnected"].includes(peer.connectionState)) {
+    } else if (["failed", "disconnected", "closed"].includes(peer.connectionState)) {
       $("call-detail").textContent = "Network connection interrupted.";
     }
   };
@@ -176,17 +213,32 @@ function createPeer() {
 
 async function getLocalMedia(sessionId) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("Mic/Camera requires HTTPS.");
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    video: callType === "video" ? { facingMode: "user" } : false
-  });
+  const audioConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  let stream;
+  if (callType === "video") {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: audioConstraints,
+        video: { facingMode: { ideal: "user" }, width: { ideal: 1280 }, height: { ideal: 720 } }
+      });
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: true });
+    }
+  } else {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+  }
+
   if (sessionId !== callSessionId || !peer) {
     stream.getTracks().forEach(t => t.stop());
     throw new Error("Call cancelled.");
   }
   localMedia = stream;
-  $("local-video").srcObject = localMedia;
-  $("local-video").classList.toggle("audio-only", callType !== "video");
+  const localVideo = $("local-video");
+  if (localVideo) {
+    localVideo.srcObject = localMedia;
+    localVideo.play?.().catch(() => {});
+  }
+  syncVideoLayout();
   localMedia.getTracks().forEach(t => peer.addTrack(t, localMedia));
 }
 
@@ -207,8 +259,31 @@ function listenForCandidates(targetCallId, nodeName) {
   stopCandidates = onChildAdded(candRef, snap => acceptRemoteCandidate(snap.val()));
 }
 
+function watchCallStatus(targetRef, sessionId, toastOnDecline = false) {
+  stopCallMeta?.();
+  const token = ++metaSessionId;
+  stopCallMeta = onValue(targetRef, snap => {
+    if (token !== metaSessionId || sessionId !== callSessionId) return;
+    const data = snap.val();
+    if (!data) {
+      endCall(false);
+      return;
+    }
+    if (["ended", "missed", "rejected"].includes(data.status)) {
+      if (toastOnDecline && (data.status === "rejected" || data.endReason === "declined")) {
+        window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "The call was declined." }));
+      } else if (data.endedBy && data.endedBy !== myUid) {
+        window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "Call ended." }));
+      }
+      endCall(false);
+    }
+  });
+}
+
 function enableControls() {
-  muted = false; cameraDisabled = false;
+  muted = false;
+  cameraDisabled = false;
+  syncVideoLayout();
   $("mute-call").textContent = "Mute mic";
   $("camera-call").textContent = "Camera off";
   $("mute-call").classList.remove("hidden");
@@ -257,6 +332,7 @@ async function startCall(kind) {
     const newRef = push(ref(db, "calls"));
     callId = newRef.key;
     callRef = newRef;
+    bindDisconnectCleanup(callRef);
 
     createPeer();
     await getLocalMedia(sessionId);
@@ -267,7 +343,10 @@ async function startCall(kind) {
       }
     };
 
-    const offer = await peer.createOffer();
+    const offer = await peer.createOffer({
+      offerToReceiveAudio: true,
+      offerToReceiveVideo: callType === "video"
+    });
     if (sessionId !== callSessionId || !peer) return;
     await peer.setLocalDescription(offer);
 
@@ -284,13 +363,17 @@ async function startCall(kind) {
     });
 
     listenForCandidates(callId, "calleeCandidates");
+    const token = ++metaSessionId;
+    stopCallMeta?.();
     stopCallMeta = onValue(callRef, async snap => {
-      if (sessionId !== callSessionId) return;
+      if (token !== metaSessionId || sessionId !== callSessionId) return;
       const data = snap.val();
       if (!data) return endCall(false);
       if (["ended", "missed", "rejected"].includes(data.status)) {
         if (data.status === "rejected" || data.endReason === "declined") {
           window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "The call was declined." }));
+        } else if (data.endedBy && data.endedBy !== myUid) {
+          window.dispatchEvent(new CustomEvent("primetalk-toast", { detail: "Call ended." }));
         }
         return endCall(false);
       }
@@ -303,6 +386,7 @@ async function startCall(kind) {
         enableControls();
         $("end-call").textContent = "End call";
         $("call-state").textContent = callType.toUpperCase() + " CALL · CONNECTING";
+        $("call-detail").textContent = "Call connected";
       }
     });
 
@@ -310,7 +394,7 @@ async function startCall(kind) {
   } catch (err) {
     if (sessionId !== callSessionId) return;
     alert(err.message || "Could not start the call.");
-    await endCall(true);
+    await endCall(true, "ended");
   }
 }
 
@@ -328,6 +412,8 @@ async function answerCall() {
     const data = snap.val();
     if (!data || data.status !== "ringing" || !data.offer?.sdp) throw new Error("Call no longer available.");
 
+    callType = data.kind === "video" ? "video" : "audio";
+    bindDisconnectCleanup(callRef);
     await getLocalMedia(sessionId);
     await peer.setRemoteDescription(new RTCSessionDescription(data.offer));
     await applyQueuedCandidates();
@@ -352,10 +438,12 @@ async function answerCall() {
     $("answer-call").classList.add("hidden");
     $("end-call").textContent = "End call";
     $("call-state").textContent = callType.toUpperCase() + " CALL · CONNECTED";
+    $("call-detail").textContent = "Call connected";
     listenForCandidates(callId, "callerCandidates");
+    watchCallStatus(callRef, sessionId, false);
   } catch (err) {
     alert(err.message || "Could not answer.");
-    await endCall(true);
+    await endCall(true, "ended");
   } finally {
     answering = false;
   }
@@ -363,6 +451,7 @@ async function answerCall() {
 
 async function endCall(notify = false, reason = "ended") {
   callSessionId++;
+  metaSessionId++;
   stopRing();
   clearTimeout(noAnswerTimer);
 
@@ -376,8 +465,15 @@ async function endCall(notify = false, reason = "ended") {
   stopSubscriptions();
 
   if (notify && refToEnd) {
+    try { onDisconnect(refToEnd).cancel().catch(() => {}); } catch {}
     const status = reason === "declined" ? "rejected" : (reason === "missed" ? "missed" : "ended");
-    update(refToEnd, { status, endReason: reason, endedAt: serverTimestamp(), durationSeconds: duration }).catch(() => {});
+    update(refToEnd, {
+      status,
+      endReason: reason,
+      endedBy: myUid || "",
+      endedAt: serverTimestamp(),
+      durationSeconds: duration
+    }).catch(() => {});
     if (idToEnd) {
       set(push(ref(db, "call_logs")), {
         callId: idToEnd, by: myUid, status, endReason: reason, durationSeconds: duration, at: serverTimestamp()
@@ -387,14 +483,19 @@ async function endCall(notify = false, reason = "ended") {
 
   localMedia?.getTracks().forEach(t => t.stop());
   localMedia = null;
-  peer?.close();
-  peer = null;
+  if (peer) {
+    peer.ontrack = null;
+    peer.onicecandidate = null;
+    peer.onconnectionstatechange = null;
+    peer.close();
+    peer = null;
+  }
   remoteMedia = null;
   queuedCandidates = [];
 
   if ($("remote-video")) { $("remote-video").srcObject = null; $("remote-video").classList.remove("audio-only"); }
   if ($("remote-audio")) $("remote-audio").srcObject = null;
-  if ($("local-video")) $("local-video").srcObject = null;
+  if ($("local-video")) { $("local-video").srcObject = null; $("local-video").classList.remove("audio-only"); }
 
   $("answer-call")?.classList.add("hidden");
   $("mute-call")?.classList.add("hidden");
@@ -426,7 +527,7 @@ export function initCallFeatures(databaseInstance, user) {
     if (!entry) return;
     const [id, data] = entry;
 
-    callSessionId++;
+    const sessionId = ++callSessionId;
     callId = id;
     callRef = ref(db, `calls/${id}`);
     callType = data.kind === "video" ? "video" : "audio";
@@ -438,12 +539,7 @@ export function initCallFeatures(databaseInstance, user) {
     ring();
     armTimeout();
     listenForCandidates(id, "callerCandidates");
-
-    stopCallMeta?.();
-    stopCallMeta = onValue(callRef, s => {
-      const d = s.val();
-      if (!d || ["ended", "missed", "rejected"].includes(d.status)) endCall(false);
-    });
+    watchCallStatus(callRef, sessionId, false);
   });
 }
 
