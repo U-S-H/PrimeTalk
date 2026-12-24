@@ -39,7 +39,7 @@
   .app-shell.chat-open .main-panel{padding:7px 8px 5px}
   .chat-head{padding:9px 10px}
   .chat-back{display:inline-grid;place-items:center}
-  .mobile-bottom-nav{position:fixed;z-index:30;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);padding:7px 8px max(7px,env(safe-area-inset-bottom));background:rgba(9,17,31,.97);border-top:1px solid #29415f;backdrop-filter:blur(18px)}
+  .mobile-bottom-nav{position:fixed;z-index:30;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);padding:7px 8px max(7px,env(safe-area-inset-bottom));background:rgba(9,17,31,.97);border-top:1px solid #29415f;backdrop-filter:blur(18px)}
   .mobile-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;border-radius:10px;background:transparent;color:#8296b2;padding:5px 2px;min-height:48px}
   .mobile-nav-item span{font-size:20px;line-height:1.1}
   .mobile-nav-item small{font-size:9px;font-weight:700;letter-spacing:.2px}
@@ -93,7 +93,7 @@
   .add-friend-box small{display:block;font-size:9px}
   .add-friend-box button{width:auto;margin:0;padding:9px 13px;font-size:10px}
   .empty-state{padding:40px 18px;font-size:12px}
-  .mobile-bottom-nav{left:12px;right:12px;bottom:calc(9px + env(safe-area-inset-bottom));padding:7px 7px;background:rgba(17,30,49,.97);border:1px solid #2a405e;border-radius:19px;box-shadow:0 12px 35px #0008;grid-template-columns:repeat(4,minmax(0,1fr));}
+  .mobile-bottom-nav{left:12px;right:12px;bottom:calc(9px + env(safe-area-inset-bottom));padding:7px 7px;background:rgba(17,30,49,.97);border:1px solid #2a405e;border-radius:19px;box-shadow:0 12px 35px #0008;grid-template-columns:repeat(5,minmax(0,1fr));}
   .mobile-nav-item{min-height:54px;gap:4px;padding:5px 2px;border-radius:13px;color:#8295b0}
   .mobile-nav-item .nav-icon{width:28px;height:25px;display:grid;place-items:center}
   .mobile-nav-item svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -489,3 +489,19 @@ body{
 .status-compose-card select{margin-bottom:15px}
 .status-compose-card input[type=file]{margin-bottom:15px}
 @media(max-width:680px){.status-page{padding:12px 8px 20px}.status-row{padding:11px 5px}.status-ring{width:58px;height:58px;flex-basis:58px}.status-viewer-dialog{width:100%;max-width:none;max-height:94dvh;border-radius:22px 22px 0 0;margin:auto 0 0}.status-viewer-card{max-height:94dvh;padding:16px}.status-viewer-media{max-height:52dvh}}
+
+
+/* Status view uses the full conversation canvas */
+.app-shell.status-open .content-grid{grid-template-columns:minmax(0,1fr)}
+.app-shell.status-open .chat-panel{display:none}
+.app-shell.status-open .list-panel{border-right:0}
+.app-shell.status-open .search-wrap,.app-shell.status-open .list-heading,.app-shell.status-open .add-friend-box{display:none}
+.app-shell.status-open .items-list{padding:0 12px}
+.status-viewer-views{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:#a9bdd9}
+.status-view-count{font-size:11px;color:#8fc9ff;font-weight:700}
+.status-viewer-name{padding:4px 8px;border:1px solid #ffffff12;border-radius:20px;background:#ffffff08;font-size:10px}
+@media(max-width:680px){
+ .app-shell.status-open .content-grid{grid-template-columns:minmax(0,1fr);height:calc(100vh - 142px);min-height:480px}
+ .app-shell.status-open .items-list{padding:0 6px}
+ .mobile-bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
