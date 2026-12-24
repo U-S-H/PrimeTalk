@@ -102,13 +102,23 @@ function renderRows(rows, kind) {
 function watchChats(view) {
   stopActiveListeners(); showEmpty("Loading…");
   const q = query(collection(db,"chats"), where("members","array-contains",currentUser.uid), limit(60));
-  stopList = onSnapshot(q, snap => {
+  stopList = onSnapshot(q, async snap => {
     chatCache = snap.docs.map(d => ({id:d.id,...d.data()})).sort((a,b)=>(b.updatedAt?.toMillis?.()||0)-(a.updatedAt?.toMillis?.()||0));
-    const rows = chatCache.filter(c => view === "groups" ? c.isGroup : !c.isGroup).map(c => ({
-      ...c, title: c.isGroup ? c.name : (c.memberNames?.[c.members.find(uid => uid !== currentUser.uid)] || "Private conversation"),
-      subtitle: c.lastMessage || (c.isGroup ? "Group conversation" : "Start a conversation"),
-      unread: !!(c.lastSenderUid && c.lastSenderUid !== currentUser.uid &&
-        (c.updatedAt?.toMillis?.() || 0) > (c.lastRead?.[currentUser.uid]?.toMillis?.() || 0))
+    const rows = await Promise.all(chatCache.filter(c => view === "groups" ? c.isGroup : !c.isGroup).map(async c => {
+      const otherUid = c.isGroup ? null : c.members?.find(uid => uid !== currentUser.uid);
+      let otherProfile = otherUid ? profileCache.get(otherUid) : null;
+      if (otherUid && !otherProfile) {
+        const profileSnap = await getDoc(doc(db,"publicProfiles",otherUid));
+        otherProfile = profileSnap.exists() ? profileSnap.data() : {};
+        profileCache.set(otherUid,otherProfile);
+      }
+      return {
+        ...c, title: c.isGroup ? c.name : (otherProfile?.displayName || c.memberNames?.[otherUid] || "Private conversation"),
+        photoURL: c.isGroup ? "" : (otherProfile?.photoURL || ""),
+        subtitle: c.lastMessage || (c.isGroup ? "Group conversation" : "Start a conversation"),
+        unread: !!(c.lastSenderUid && c.lastSenderUid !== currentUser.uid &&
+          (c.updatedAt?.toMillis?.() || 0) > (c.lastRead?.[currentUser.uid]?.toMillis?.() || 0))
+      };
     }));
     renderRows(rows, view);
     const unreadTotal = chatCache.filter(c => c.lastSenderUid && c.lastSenderUid !== currentUser.uid &&
@@ -448,5 +458,6 @@ onAuthStateChanged(auth,async user=>{
     initCallFeatures(rtdb,user);
     initAppBackNavigation();
     showView("chats");
-  }catch(err){showEmpty("Setup error: "+err.message+" — check Firestore rules.");}
+    setTimeout(()=>document.body.classList.add("app-ready"),420);
+  }catch(err){showEmpty("Setup error: "+err.message+" — check Firestore rules.");document.body.classList.add("app-ready");}
 });
