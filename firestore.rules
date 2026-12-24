@@ -173,6 +173,8 @@ service cloud.firestore {
         allow create: if signedIn() && request.auth.uid == requestUid
           && get(/databases/$(database)/documents/chats/$(chatId)).data.isGroup == true
           && get(/databases/$(database)/documents/chats/$(chatId)).data.inviteCode is string
+          && request.resource.data.inviteCode == get(/databases/$(database)/documents/chats/$(chatId)).data.inviteCode
+          && request.resource.data.keys().hasOnly(['uid','displayName','inviteCode','status','createdAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.status == 'pending'
           && request.resource.data.displayName is string
