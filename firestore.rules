@@ -192,7 +192,7 @@ service cloud.firestore {
             && (!('groupPhoto' in request.resource.data) || request.resource.data.groupPhoto is string && request.resource.data.groupPhoto.size() <= 330000)
             && (!('announcementsOnly' in request.resource.data) || request.resource.data.announcementsOnly is bool)
             && (!('inviteCode' in request.resource.data) || request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() <= 64)
-            && (!('groupOwnerUid' in request.resource.data) || request.resource.data.groupOwnerUid in request.resource.data.members)
+            && (!('groupOwnerUid' in request.resource.data) || (request.resource.data.groupOwnerUid in request.resource.data.members && (request.resource.data.groupOwnerUid == resource.data.groupOwnerUid || request.auth.uid == (resource.data.groupOwnerUid == null ? resource.data.createdBy : resource.data.groupOwnerUid))))
             && (!('allowMembersToAdd' in request.resource.data) || request.resource.data.allowMembersToAdd is bool)
             && (!('allowMembersEditInfo' in request.resource.data) || request.resource.data.allowMembersEditInfo is bool)
             && (!('pinnedMessage' in request.resource.data) || request.resource.data.pinnedMessage == null || request.resource.data.pinnedMessage is map)
