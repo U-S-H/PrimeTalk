@@ -12,6 +12,11 @@ export async function cacheChatNotificationPreference(chatId,muted){
   await new Promise((resolve,reject)=>{const tx=db.transaction("chatPrefs","readwrite");tx.objectStore("chatPrefs").put({chatId,muted:!!muted});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
 }
 
+export async function isChatNotificationMuted(chatId){
+  if(!chatId||!("indexedDB" in globalThis))return false;
+  try{const db=await new Promise((resolve,reject)=>{const req=indexedDB.open("PrimeTalkNotificationPrefs",1);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});const muted=await new Promise(resolve=>{if(!db.objectStoreNames.contains("chatPrefs")){resolve(false);return;}const req=db.transaction("chatPrefs","readonly").objectStore("chatPrefs").get(chatId);req.onsuccess=()=>resolve(req.result?.muted===true);req.onerror=()=>resolve(false);});db.close();return muted;}catch{return false;}
+}
+
 export async function enablePushNotifications(user, notify) {
   if (!("serviceWorker" in navigator) || !("Notification" in window)) throw new Error("This browser does not support web push notifications.");
   if (VAPID_PUBLIC_KEY.startsWith("PASTE_")) throw new Error("Add your Firebase Web Push VAPID public key in js/notifications.js first.");
@@ -24,9 +29,11 @@ export async function enablePushNotifications(user, notify) {
   if (!token) throw new Error("Could not get a push token. Please try again.");
   const tokenId = token.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 140);
   await setDoc(doc(db, "users", user.uid, "fcmTokens", tokenId), { token, platform: "web", updatedAt: serverTimestamp() }, { merge: true });
-  onMessage(messaging, payload => {
-    const title = payload.notification?.title || payload.data?.title || "New message on PrimeTalk";
-    const body = payload.notification?.body || payload.data?.body || "You have a new message.";
+  onMessage(messaging, async payload => {
+    const data=payload.data||{};
+    if(data.type!=="incoming_call"&&await isChatNotificationMuted(data.chatId))return;
+    const title = payload.notification?.title || data.title || "New message on PrimeTalk";
+    const body = payload.notification?.body || data.body || "You have a new message.";
     if (typeof notify === "function") notify(title + ": " + body);
   });
   return true;
