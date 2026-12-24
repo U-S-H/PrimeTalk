@@ -243,7 +243,7 @@ async function openChat(chatId, data, fromPop = false) {
     const senderIds=[...new Set(snap.docs.map(d=>d.data().senderId).filter(Boolean))];
     await Promise.all(senderIds.map(async uid=>{if(!messageProfiles.has(uid)){let p=uid===currentUser.uid?myProfile:profileCache.get(uid);if(!p){const ps=await getDoc(doc(db,"publicProfiles",uid));p=ps.exists()?ps.data():{};}messageProfiles.set(uid,p||{});}}));
     snap.docs.forEach(d=>{
-      const m=d.data(),el=document.createElement("div");el.className="message"+(m.senderId===currentUser.uid?" mine":"");
+      const m=d.data(),el=document.createElement("div");el.className="message"+(m.senderId===currentUser.uid?" mine":"");el.dataset.messageId=d.id;
       const sender=messageProfiles.get(m.senderId)||{},avatar=document.createElement("span");avatar.className="message-avatar";
       if(sender.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(sender.photoURL)+")";avatar.classList.add("has-photo");}else avatar.textContent=initials(sender.displayName||"P");
       avatar.title="View profile";avatar.setAttribute("role","button");avatar.tabIndex=0;avatar.addEventListener("click",()=>showProfile(m.senderId));
@@ -311,12 +311,58 @@ async function openChat(chatId, data, fromPop = false) {
 }
 function showMessageMenu(messageId,message,sender,chatId) {
   document.querySelector(".message-context-menu")?.remove();
-  const menu=document.createElement("div");menu.className="message-context-menu";
-  const actions=[["Reply",()=>{setReplyDraft(messageId,sender.displayName||"Member",message.text||"Attachment");}],["❤️ React",()=>updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:"❤️"})],["😂 React",()=>updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:"😂"})],["Copy",()=>navigator.clipboard.writeText(message.text||"")],["Forward",async()=>{const targets=chatCache.filter(chat=>chat.id!==chatId);if(!targets.length){toast("Open or create another conversation first.");return;}const menuText=targets.map((chat,index)=>(index+1)+". "+(chat.name||chat.memberNames?.[chat.members?.find(uid=>uid!==currentUser.uid)]||"Conversation")).join("\n");const answer=prompt("Forward to which chat? Enter its number:\n"+menuText);const index=Number(answer)-1;if(!Number.isInteger(index)||index<0||index>=targets.length)return;const target=targets[index],payload={senderId:currentUser.uid,type:message.type||"text",forwarded:true,forwardedFrom:message.senderId,createdAt:serverTimestamp()};if(message.text)payload.text=message.text;if(message.imageDataUrl)payload.imageDataUrl=message.imageDataUrl;if(message.audioDataUrl)payload.audioDataUrl=message.audioDataUrl;if(!payload.text&&!payload.imageDataUrl&&!payload.audioDataUrl){toast("This message cannot be forwarded.");return;}await addDoc(collection(db,"chats",target.id,"messages"),payload);await updateDoc(doc(db,"chats",target.id),{lastMessage:"↪ Forwarded message",lastSenderUid:currentUser.uid,updatedAt:serverTimestamp()});toast("Message forwarded.");}]];
-  if(message.senderId===currentUser.uid && message.type==="text")actions.push(["Edit message",async()=>{const next=prompt("Edit your message:",message.text||"");if(next===null)return;const value=next.trim();if(!value){toast("Message cannot be empty.");return;}if(value.length>4000){toast("Message is too long (max 4000 characters).");return;}await updateDoc(doc(db,"chats",chatId,"messages",messageId),{text:value,edited:true});toast("Message updated.");}]);
-  if(message.senderId===currentUser.uid)actions.push(["Delete for everyone",async()=>{if(confirm("Delete this message for everyone?"))await deleteDoc(doc(db,"chats",chatId,"messages",messageId));}]);
-  actions.forEach(([label,run])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",async()=>{try{await run();}catch(err){toast(err.message);}menu.remove();});menu.appendChild(b);});
-  menu.setAttribute("role","menu");menu.querySelectorAll("button").forEach(b=>b.setAttribute("role","menuitem"));document.body.appendChild(menu);const close=e=>{if(!menu.contains(e.target)){menu.remove();document.removeEventListener("pointerdown",close);}};setTimeout(()=>document.addEventListener("pointerdown",close),0);
+  document.querySelectorAll(".message.context-active").forEach(node=>node.classList.remove("context-active"));
+  const messageNode=[...document.querySelectorAll("#messages .message")].find(node=>node.dataset.messageId===messageId);
+  messageNode?.classList.add("context-active");
+  const menu=document.createElement("div");menu.className="message-context-menu";menu.setAttribute("aria-label","Message actions");
+  const heading=document.createElement("div");heading.className="message-menu-heading";
+  const headingText=document.createElement("span");headingText.textContent="Message options";
+  const close=document.createElement("button");close.type="button";close.className="message-menu-close";close.setAttribute("aria-label","Close message options");close.textContent="×";
+  close.addEventListener("click",()=>menu.remove());heading.append(headingText,close);menu.appendChild(heading);
+  const tray=document.createElement("div");tray.className="message-menu-reactions";tray.setAttribute("aria-label","React to message");
+  REACTIONS.forEach(emoji=>{
+    const b=document.createElement("button");b.type="button";b.textContent=emoji;b.setAttribute("aria-label","React "+emoji);
+    b.addEventListener("click",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:emoji});menu.remove();}catch(err){toast("Reaction failed: "+err.message);}});
+    tray.appendChild(b);
+  });
+  menu.appendChild(tray);
+  const actions=[
+    ["↩","Reply",()=>setReplyDraft(messageId,sender.displayName||"Member",message.text||"Attachment")],
+    ["➦","Forward",async()=>{
+      const targets=chatCache.filter(chat=>chat.id!==chatId);
+      if(!targets.length){toast("Open or create another conversation first.");return;}
+      const menuText=targets.map((chat,index)=>(index+1)+". "+(chat.name||chat.memberNames?.[chat.members?.find(uid=>uid!==currentUser.uid)]||"Conversation")).join("\n");
+      const answer=prompt("Forward to which chat? Enter its number:\n"+menuText);
+      const index=Number(answer)-1;if(!Number.isInteger(index)||index<0||index>=targets.length)return;
+      const target=targets[index],payload={senderId:currentUser.uid,type:message.type||"text",forwarded:true,forwardedFrom:message.senderId,createdAt:serverTimestamp()};
+      if(message.text)payload.text=message.text;if(message.imageDataUrl)payload.imageDataUrl=message.imageDataUrl;if(message.audioDataUrl)payload.audioDataUrl=message.audioDataUrl;
+      if(!payload.text&&!payload.imageDataUrl&&!payload.audioDataUrl){toast("This message cannot be forwarded.");return;}
+      await addDoc(collection(db,"chats",target.id,"messages"),payload);
+      await updateDoc(doc(db,"chats",target.id),{lastMessage:"↪ Forwarded message",lastSenderUid:currentUser.uid,updatedAt:serverTimestamp()});toast("Message forwarded.");
+    }],
+    ["▢","Copy",async()=>{
+      const value=message.text||message.replyTo?.text||"";
+      if(!value){toast("This message has no text to copy.");return;}
+      await navigator.clipboard.writeText(value);toast("Message copied.");
+    }]
+  ];
+  if(message.senderId===currentUser.uid&&message.type==="text")actions.push(["✎","Edit",async()=>{
+    const next=prompt("Edit your message:",message.text||"");if(next===null)return;const value=next.trim();
+    if(!value){toast("Message cannot be empty.");return;}if(value.length>4000){toast("Message is too long (max 4000 characters).");return;}
+    await updateDoc(doc(db,"chats",chatId,"messages",messageId),{text:value,edited:true});toast("Message updated.");
+  }]);
+  if(message.senderId===currentUser.uid)actions.push(["⌫","Delete for everyone",async()=>{
+    if(confirm("Delete this message for everyone?"))await deleteDoc(doc(db,"chats",chatId,"messages",messageId));
+  }]);
+  actions.forEach(([icon,label,run])=>{
+    const b=document.createElement("button");b.type="button";b.className="message-menu-action";
+    const glyph=document.createElement("span");glyph.className="message-menu-action-icon";glyph.textContent=icon;
+    const text=document.createElement("span");text.textContent=label;b.append(glyph,text);
+    b.addEventListener("click",async()=>{try{await run();}catch(err){toast(err.message||"Action failed.");}menu.remove();});menu.appendChild(b);
+  });
+  document.body.appendChild(menu);
+  const closeOutside=e=>{if(!menu.contains(e.target)){menu.remove();messageNode?.classList.remove("context-active");document.removeEventListener("pointerdown",closeOutside);}};
+  setTimeout(()=>document.addEventListener("pointerdown",closeOutside),0);
 }
 async function loadBlockedUsers() {
   const root=$("#blocked-users-list");if(!root)return;root.textContent="Loading…";
