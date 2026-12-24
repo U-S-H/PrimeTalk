@@ -1,8 +1,9 @@
-import { auth, db, rtdb } from "./firebase.js";
+import { auth, db, rtdb, storage } from "./firebase.js";
+import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
 import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
-  query, where, onSnapshot, serverTimestamp, limit, orderBy, startAt, endAt, deleteDoc,
+  query, where, onSnapshot, serverTimestamp, limit, orderBy, startAt, endAt, deleteDoc, Timestamp,
   writeBatch
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
@@ -80,14 +81,123 @@ function showView(view, fromPop = false) {
   activeView = view;
   document.querySelector(".app-shell")?.classList.remove("chat-open");
   document.querySelectorAll(".nav-item,.mobile-nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
-  const titles = {chats:"Messages",friends:"Friends",requests:"Friend requests",groups:"Your groups"};
-  const headings = {chats:"RECENT CONVERSATIONS",friends:"YOUR FRIENDS",requests:"PENDING REQUESTS",groups:"GROUP CONVERSATIONS"};
+  const titles = {chats:"Messages",friends:"Friends",requests:"Friend requests",groups:"Your groups",statuses:"Updates"};
+  const headings = {chats:"RECENT CONVERSATIONS",friends:"YOUR FRIENDS",requests:"PENDING REQUESTS",groups:"GROUP CONVERSATIONS",statuses:"STATUS UPDATES"};
   $("#view-title").textContent = titles[view]; $("#list-heading").textContent = headings[view];
   $("#new-group-btn").classList.toggle("hidden", view !== "groups" && view !== "chats");
   if (view === "chats" || view === "groups") watchChats(view);
   if (view === "friends") watchFriends();
   if (view === "requests") watchRequests();
+  if (view === "statuses") watchStatuses();
 }
+
+let activeStatus = null;
+let statusReplyUnsub = null;
+function statusTime(value){
+  const date=value?.toDate?value.toDate():value instanceof Date?value:new Date();
+  const age=Date.now()-date.getTime();
+  if(age<60000)return "Just now";
+  if(age<3600000)return Math.floor(age/60000)+"m ago";
+  if(age<86400000)return Math.floor(age/3600000)+"h ago";
+  return "Yesterday";
+}
+async function watchStatuses(){
+  stopActiveListeners();
+  list.innerHTML='<div class="status-page"><div class="status-own-row"><div class="status-own-avatar">'+(myProfile?.photoURL?'<img src="'+safeText(myProfile.photoURL)+'" alt="">':safeText(initials(myProfile?.displayName)))+'</div><div class="status-own-copy"><strong>My status</strong><small>Share a photo, video or thought</small></div><button class="status-add-btn" id="add-status-btn" type="button">＋</button></div><button class="new-btn wide status-create-cta" id="status-create-cta" type="button">＋ Add a status</button><div class="status-section-title">RECENT UPDATES</div><div id="status-list" class="status-list"><div class="empty-state">Loading updates…</div></div></div>';
+  $("#add-status-btn").addEventListener("click",openStatusComposer);
+  $("#status-create-cta").addEventListener("click",openStatusComposer);
+  try{
+    const friendsSnap=await getDocs(collection(db,"users",currentUser.uid,"friends"));
+    const friendIds=friendsSnap.docs.map(d=>d.id).filter(Boolean);
+    const owners=[currentUser.uid,...friendIds];
+    const batches=await Promise.all(owners.map(async uid=>{
+      try{
+        const ref=collection(db,"users",uid,"statuses");
+        const q=uid===currentUser.uid?query(ref,orderBy("createdAt","desc"),limit(30)):query(ref,where("audience","==","contacts"),orderBy("createdAt","desc"),limit(30));
+        const snap=await getDocs(q);
+        return snap.docs.map(d=>({id:d.id,ownerUid:uid,...d.data()}));
+      }catch(err){console.warn("Could not load statuses for",uid,err);return [];}
+    }));
+    const statuses=batches.flat().filter(s=>(s.expiresAt?.toMillis?.()||0)>Date.now() || !s.expiresAt)
+      .sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
+    const root=$("#status-list");if(!root)return;root.innerHTML="";
+    if(!statuses.length){root.innerHTML='<div class="empty-state">No recent updates yet. Share the first moment with your friends.</div>';return;}
+    statuses.forEach(status=>{
+      const row=document.createElement("button");row.type="button";row.className="status-row"+(status.ownerUid===currentUser.uid?" own":"");
+      const avatar=document.createElement("span");avatar.className="status-ring"+(status.ownerUid===currentUser.uid?" own-ring":"");
+      if(status.ownerPhotoURL){const img=document.createElement("img");img.src=status.ownerPhotoURL;img.alt="";avatar.appendChild(img);}else avatar.textContent=initials(status.ownerName||"P");
+      const meta=document.createElement("span");meta.className="status-row-meta";
+      const name=document.createElement("strong");name.textContent=status.ownerUid===currentUser.uid?"My status":(status.ownerName||"PrimeTalk member");
+      const sub=document.createElement("small");sub.textContent=status.text|| (status.mediaType==="video"?"Video status":"Photo status");meta.append(name,sub);
+      const time=document.createElement("time");time.textContent=statusTime(status.createdAt);row.append(avatar,meta,time);
+      row.addEventListener("click",()=>openStatusViewer(status,statuses));root.appendChild(row);
+    });
+  }catch(err){const root=$("#status-list");if(root)root.textContent="Could not load updates: "+err.message;}
+}
+function openStatusComposer(){
+  $("#status-text").value="";$("#status-media").value="";$("#status-audience").value="contacts";$("#status-compose-feedback").textContent="";
+  $("#status-compose-dialog").showModal();
+}
+$("#publish-status-btn").addEventListener("click",async()=>{
+  const feedback=$("#status-compose-feedback"),text=$("#status-text").value.trim(),file=$("#status-media").files[0],audience=$("#status-audience").value,button=$("#publish-status-btn");
+  if(!text&&!file){feedback.textContent="Write something or choose a photo/video.";return;}
+  if(file&&!/^(image|video)\//.test(file.type)){feedback.textContent="Choose an image or video file.";return;}
+  if(file&&file.size>(file.type.startsWith("video/")?30:8)*1024*1024){feedback.textContent=file.type.startsWith("video/")?"Video must be under 30 MB.":"Photo must be under 8 MB.";return;}
+  button.disabled=true;feedback.textContent="Sharing your status…";
+  try{
+    const statusRef=doc(collection(db,"users",currentUser.uid,"statuses"));
+    let mediaURL="",mediaType="";
+    if(file){
+      mediaType=file.type.startsWith("video/")?"video":"image";
+      const ext=(file.name.split(".").pop()|| (mediaType==="video"?"mp4":"jpg")).replace(/[^a-z0-9]/gi,"").slice(0,8);
+      const objectRef=storageRef(storage,"status-media/"+currentUser.uid+"/"+statusRef.id+"."+ext);
+      await uploadBytes(objectRef,file,{contentType:file.type});
+      mediaURL=await getDownloadURL(objectRef);
+    }
+    await setDoc(statusRef,{ownerUid:currentUser.uid,ownerName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",ownerPhotoURL:myProfile?.photoURL||"",text,mediaURL,mediaType,audience,createdAt:serverTimestamp(),expiresAt:Timestamp.fromMillis(Date.now()+86400000),reactions:{}});
+    $("#status-compose-dialog").close();toast("Status shared for 24 hours.");watchStatuses();
+  }catch(err){feedback.textContent=err.message||"Could not share status.";}
+  finally{button.disabled=false;}
+});
+async function openStatusViewer(status,allStatuses){
+  activeStatus=status;
+  const root=$("#status-viewer-content");root.innerHTML="";
+  const head=document.createElement("div");head.className="status-viewer-head";
+  const name=document.createElement("strong");name.textContent=status.ownerUid===currentUser.uid?"My status":status.ownerName||"PrimeTalk member";
+  const time=document.createElement("small");time.textContent=statusTime(status.createdAt);head.append(name,time);root.appendChild(head);
+  if(status.mediaURL){
+    const media=status.mediaType==="video"?document.createElement("video"):document.createElement("img");
+    media.src=status.mediaURL;media.className="status-viewer-media";if(status.mediaType==="video"){media.controls=true;media.autoplay=true;media.playsInline=true;}else media.alt="Status photo";root.appendChild(media);
+  }
+  if(status.text){const text=document.createElement("p");text.className="status-viewer-text";text.textContent=status.text;root.appendChild(text);}
+  const reactions=$("#status-viewer-reactions");reactions.innerHTML="";
+  ["❤️","😂","😮","😢","🔥","👍"].forEach(emoji=>{const b=document.createElement("button");b.type="button";b.textContent=emoji;b.setAttribute("aria-label","React "+emoji);b.addEventListener("click",async()=>{try{await updateDoc(doc(db,"users",status.ownerUid,"statuses",status.id),{["reactions."+currentUser.uid]:emoji});status.reactions={...(status.reactions||{}),[currentUser.uid]:emoji};b.classList.add("selected");toast("Reaction sent.");}catch(err){toast(err.message);}});reactions.appendChild(b);});
+  const replyForm=$("#status-reply-form");replyForm.classList.toggle("hidden",status.ownerUid===currentUser.uid);
+  const replies=$("#status-viewer-replies");replies.innerHTML="";
+  if(statusReplyUnsub){statusReplyUnsub();statusReplyUnsub=null;}
+  if(status.ownerUid!==currentUser.uid){
+    const replyQuery=query(collection(db,"users",status.ownerUid,"statuses",status.id,"replies"),where("senderUid","==",currentUser.uid),orderBy("createdAt","asc"),limit(30));
+    statusReplyUnsub=onSnapshot(replyQuery,snap=>{replies.innerHTML="";snap.forEach(d=>{const p=document.createElement("p");p.className="status-reply-item";p.textContent=d.data().text;replies.appendChild(p);});});
+  }else{
+    const replyQuery=query(collection(db,"users",status.ownerUid,"statuses",status.id,"replies"),where("recipientUid","==",currentUser.uid),orderBy("createdAt","asc"),limit(50));
+    statusReplyUnsub=onSnapshot(replyQuery,snap=>{replies.innerHTML="";snap.forEach(d=>{const p=document.createElement("p");p.className="status-reply-item";p.textContent=(d.data().senderName||"Friend")+": "+d.data().text;replies.appendChild(p);});});
+  }
+  $("#status-reply-input").value="";
+  $("#status-viewer-dialog").showModal();
+  const isMine=status.ownerUid===currentUser.uid;
+  $("#status-viewer-dialog .status-viewer-card").classList.toggle("is-own-status",isMine);
+}
+$("#status-reply-form").addEventListener("submit",async event=>{
+  event.preventDefault();if(!activeStatus||activeStatus.ownerUid===currentUser.uid)return;
+  const field=$("#status-reply-input"),text=field.value.trim();if(!text)return;
+  try{
+    await addDoc(collection(db,"users",activeStatus.ownerUid,"statuses",activeStatus.id,"replies"),{senderUid:currentUser.uid,senderName:myProfile?.displayName||"Friend",recipientUid:activeStatus.ownerUid,text,createdAt:serverTimestamp()});
+    field.value="";toast("Private reply sent.");
+  }catch(err){toast(err.message);}
+});
+$("#close-status-viewer").addEventListener("click",()=>{$("#status-viewer-dialog").close();if(statusReplyUnsub){statusReplyUnsub();statusReplyUnsub=null;}activeStatus=null;});
+$("#status-viewer-dialog").addEventListener("close",()=>{if(statusReplyUnsub){statusReplyUnsub();statusReplyUnsub=null;}activeStatus=null;});
+
 function renderRows(rows, kind) {
   if (!rows.length) {
     const messages = {chats:"No conversations yet. Add a friend to start chatting.",groups:"No groups yet. Create one and invite your friends.",friends:"Your friend list is empty. Find someone by their handle.",requests:"No pending friend requests."};
