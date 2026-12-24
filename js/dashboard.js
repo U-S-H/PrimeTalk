@@ -346,7 +346,7 @@ async function openChat(chatId, data, fromPop = false) {
   const otherUid = !isGroup ? data.members?.find(uid => uid !== currentUser.uid) : null;
   if(stopChatMeta) stopChatMeta(); if(stopPresence) stopPresence();
   setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName, myPhotoURL:myProfile?.photoURL || ""});
-  chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><button type="button" class="chat-profile-open" id="chat-profile-open"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span></button><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><button type="button" id="call-history-toggle" class="call-btn" title="Call history" aria-label="Call history">◷</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><button type="button" id="create-poll-btn" class="record-btn" title="Create a poll">▤</button><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
+  chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><button type="button" class="chat-profile-open" id="chat-profile-open"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span></button><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><button type="button" id="call-history-toggle" class="call-btn" title="Call history" aria-label="Call history">◷</button><button type="button" id="shared-media-toggle" class="call-btn" title="Shared media" aria-label="Shared media">▧</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><button type="button" id="create-poll-btn" class="record-btn" title="Create a poll">▤</button><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
   $("#chat-back-btn")?.addEventListener("click",()=>{ if (activeChatId) history.back(); else closeActiveChat(); });
   if(isGroup) $("#chat-profile-open")?.addEventListener("click",()=>openGroupInfo(chatId,data)); else if(otherUid) $("#chat-profile-open")?.addEventListener("click",()=>showProfile(otherUid));
   const headerAvatar=$("#chat-profile-open .person-avatar");
@@ -372,6 +372,12 @@ async function openChat(chatId, data, fromPop = false) {
     }catch(err){panel.textContent="Could not load call history: "+err.message;}
   });
   const messagesEl=$("#messages");
+  $("#shared-media-toggle").addEventListener("click",async()=>{
+    let panel=$("#shared-media-panel");if(panel){panel.remove();return;}
+    panel=document.createElement("section");panel.id="shared-media-panel";panel.className="shared-media-panel";panel.textContent="Loading shared images…";chatPanel.insertBefore(panel,messagesEl);
+    try{const snap=await getDocs(query(collection(db,"chats",chatId,"messages"),where("type","==","image"),orderBy("createdAt","desc"),limit(36)));panel.innerHTML="<strong>Shared media</strong><div class='shared-media-grid'></div>";const grid=panel.querySelector(".shared-media-grid");snap.forEach(item=>{const data=item.data();if(!data.imageDataUrl)return;const img=document.createElement("img");img.src=data.imageDataUrl;img.alt="Shared image";img.loading="lazy";img.onclick=()=>window.open(data.imageDataUrl,"_blank","noopener");grid.appendChild(img);});if(!grid.children.length)grid.textContent="No shared images yet.";}catch(e){panel.textContent="Could not load shared media: "+e.message;}
+  });
+
   const chatSearch=$("#chat-search-input");
   $("#chat-search-toggle").addEventListener("click",()=>{
     chatSearch.classList.toggle("hidden");
@@ -485,7 +491,7 @@ async function openChat(chatId, data, fromPop = false) {
       recorder.start();recordBtn.textContent="■";toast("Recording… tap ■ to send.");
     }catch(err){toast(err.message);}
   });
-  stopChatMeta=onSnapshot(doc(db,"chats",chatId),snap=>{const meta=snap.data()||{},typing=meta.typing||{},active=Object.entries(typing).some(([id,on])=>id!==currentUser.uid&&on);const indicator=$("#typing-indicator");if(indicator)indicator.textContent=active?"Typing…":"";const field=$("#message-input"),send=$("#message-form button[type=submit]");const locked=!!(meta.isGroup&&meta.announcementsOnly&&!(meta.admins||[meta.createdBy]).includes(currentUser.uid));if(field){field.disabled=locked;field.placeholder=locked?"Only group admins can send messages":"Write a message…";}if(send)send.disabled=locked;});
+  stopChatMeta=onSnapshot(doc(db,"chats",chatId),snap=>{const meta=snap.data()||{},typing=meta.typing||{},active=Object.entries(typing).some(([id,on])=>id!==currentUser.uid&&on);let pinned=$("#pinned-message-banner");if(meta.pinnedMessage?.messageId){if(!pinned){pinned=document.createElement("button");pinned.type="button";pinned.id="pinned-message-banner";pinned.className="pinned-message-banner";chatPanel.insertBefore(pinned,messagesEl);}pinned.textContent="⌖ Pinned · "+(meta.pinnedMessage.senderName||"Member")+": "+(meta.pinnedMessage.text||"Message");pinned.onclick=()=>{const target=[...messagesEl.querySelectorAll(".message")].find(node=>node.dataset.messageId===meta.pinnedMessage.messageId);target?.scrollIntoView({behavior:"smooth",block:"center"});target?.classList.add("context-active");setTimeout(()=>target?.classList.remove("context-active"),1300);};}else pinned?.remove();const indicator=$("#typing-indicator");if(indicator)indicator.textContent=active?"Typing…":"";const field=$("#message-input"),send=$("#message-form button[type=submit]");const locked=!!(meta.isGroup&&meta.announcementsOnly&&!(meta.admins||[meta.createdBy]).includes(currentUser.uid));if(field){field.disabled=locked;field.placeholder=locked?"Only group admins can send messages":"Write a message…";}if(send)send.disabled=locked;});
   $("#message-form").addEventListener("submit",async e=>{
     e.preventDefault(); const input=$("#message-input"), text=input.value.trim(); if(!text)return;
     input.value=""; input.focus();
@@ -542,6 +548,13 @@ function showMessageMenu(messageId,message,sender,chatId) {
   if(message.senderId===currentUser.uid)actions.push(["⌫","Delete for everyone",async()=>{
     if(confirm("Delete this message for everyone?"))await deleteDoc(doc(db,"chats",chatId,"messages",messageId));
   }]);
+  const chatMetaSnap=await getDoc(doc(db,"chats",chatId));const chatMeta=chatMetaSnap.data()||{};
+  if(chatMeta.isGroup&&(chatMeta.admins||[chatMeta.createdBy]).includes(currentUser.uid)){
+    actions.push(["⌖",chatMeta.pinnedMessage?.messageId===messageId?"Unpin message":"Pin message",async()=>{
+      const pinnedMessage=chatMeta.pinnedMessage?.messageId===messageId?null:{messageId,text:(message.text||"Attachment").slice(0,180),senderName:sender.displayName||"Member",pinnedBy:currentUser.uid};
+      await updateDoc(doc(db,"chats",chatId),{pinnedMessage,updatedAt:serverTimestamp()});toast(pinnedMessage?"Message pinned.":"Message unpinned.");
+    }]);
+  }
   actions.forEach(([icon,label,run])=>{
     const b=document.createElement("button");b.type="button";b.className="message-menu-action";
     const glyph=document.createElement("span");glyph.className="message-menu-action-icon";glyph.textContent=icon;
@@ -711,6 +724,7 @@ async function openGroupInfo(chatId,data){
     row.append(name,role);
     if(admins.includes(currentUser.uid)&&uid!==currentUser.uid){
       const toggle=document.createElement("button");toggle.type="button";toggle.textContent=admins.includes(uid)?"Remove admin":"Make admin";toggle.addEventListener("click",()=>toggleGroupAdmin(uid));row.appendChild(toggle);
+      const transfer=document.createElement("button");transfer.type="button";transfer.textContent="Make owner";transfer.addEventListener("click",()=>transferGroupOwnership(uid));row.appendChild(transfer);
       const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.addEventListener("click",()=>removeGroupMember(uid));row.appendChild(remove);
     }
     $("#group-member-list").appendChild(row);
@@ -742,6 +756,13 @@ async function toggleGroupAdmin(uid){
   if(!admins.includes(currentUser.uid)||uid===data.createdBy)return;
   const next=admins.includes(uid)?admins.filter(x=>x!==uid):[...admins,uid];
   try{await updateDoc(doc(db,"chats",chatId),{admins:next,updatedAt:serverTimestamp()});toast(next.includes(uid)?"Member promoted to admin.":"Admin role removed.");await openGroupInfo(chatId,{...data,admins:next});}
+  catch(e){$("#group-info-feedback").textContent=e.message;}
+}
+async function transferGroupOwnership(uid){
+  if(!groupInfoContext)return;const {chatId,data}=groupInfoContext,admins=[...(data.admins||[data.createdBy])];
+  if(!admins.includes(currentUser.uid)||!(data.members||[]).includes(uid))return;
+  if(!confirm("Make this member the group owner? You will remain an admin."))return;
+  try{if(!admins.includes(uid))admins.push(uid);await updateDoc(doc(db,"chats",chatId),{admins,groupOwnerUid:uid,updatedAt:serverTimestamp()});toast("Group owner updated.");await openGroupInfo(chatId,{...data,admins,groupOwnerUid:uid});}
   catch(e){$("#group-info-feedback").textContent=e.message;}
 }
 async function saveGroupName(){
