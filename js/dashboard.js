@@ -349,7 +349,9 @@ async function openChat(chatId, data, fromPop = false) {
   chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><button type="button" class="chat-profile-open" id="chat-profile-open"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span></button><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><button type="button" id="call-history-toggle" class="call-btn" title="Call history" aria-label="Call history">◷</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
   $("#chat-back-btn")?.addEventListener("click",()=>{ if (activeChatId) history.back(); else closeActiveChat(); });
   if(isGroup) $("#chat-profile-open")?.addEventListener("click",()=>openGroupInfo(chatId,data)); else if(otherUid) $("#chat-profile-open")?.addEventListener("click",()=>showProfile(otherUid));
-  if(chatPartnerProfile?.photoURL){const av=$("#chat-profile-open .person-avatar");av.style.backgroundImage="url("+JSON.stringify(chatPartnerProfile.photoURL)+")";av.classList.add("has-photo");av.textContent="";}
+  const headerAvatar=$("#chat-profile-open .person-avatar");
+  const headerPhoto=isGroup?data.groupPhoto:chatPartnerProfile?.photoURL;
+  if(headerPhoto){headerAvatar.style.backgroundImage="url("+JSON.stringify(headerPhoto)+")";headerAvatar.classList.add("has-photo");headerAvatar.textContent="";}
   $("#call-history-toggle").addEventListener("click",async()=>{
     let panel=$("#call-history-panel");
     if(panel){panel.remove();return;}
@@ -481,7 +483,7 @@ async function openChat(chatId, data, fromPop = false) {
       recorder.start();recordBtn.textContent="■";toast("Recording… tap ■ to send.");
     }catch(err){toast(err.message);}
   });
-  stopChatMeta=onSnapshot(doc(db,"chats",chatId),snap=>{const typing=snap.data()?.typing||{},active=Object.entries(typing).some(([id,on])=>id!==currentUser.uid&&on);const indicator=$("#typing-indicator");if(indicator)indicator.textContent=active?"Typing…":"";});
+  stopChatMeta=onSnapshot(doc(db,"chats",chatId),snap=>{const meta=snap.data()||{},typing=meta.typing||{},active=Object.entries(typing).some(([id,on])=>id!==currentUser.uid&&on);const indicator=$("#typing-indicator");if(indicator)indicator.textContent=active?"Typing…":"";const field=$("#message-input"),send=$("#message-form button[type=submit]");const locked=!!(meta.isGroup&&meta.announcementsOnly&&!(meta.admins||[meta.createdBy]).includes(currentUser.uid));if(field){field.disabled=locked;field.placeholder=locked?"Only group admins can send messages":"Write a message…";}if(send)send.disabled=locked;});
   $("#message-form").addEventListener("submit",async e=>{
     e.preventDefault(); const input=$("#message-input"), text=input.value.trim(); if(!text)return;
     input.value=""; input.focus();
@@ -653,7 +655,7 @@ async function openGroupInfo(chatId,data){
   $("#group-photo-input").value="";
   $("#group-save-settings-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
   $("#group-rename-btn").classList.add("hidden");
-  $("#group-invite-code").textContent=data.inviteCode?"Invite code: "+data.inviteCode:"";
+
   $("#group-add-input").disabled=!admins.includes(currentUser.uid);
   $("#group-add-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
   $("#group-member-list").innerHTML="";
