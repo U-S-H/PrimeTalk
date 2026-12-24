@@ -137,10 +137,14 @@ service cloud.firestore {
         && directChatAllowed(resource.data)
         && (
           (request.resource.data.members == resource.data.members
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','updatedAt','lastMessage','lastRead','typing','typingAt']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','groupPhoto','announcementsOnly','updatedAt','lastMessage','lastRead','typing','typingAt']))
           || (resource.data.isGroup == true
             && request.auth.uid in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','memberNames','updatedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','memberNames','admins','name','description','groupPhoto','announcementsOnly','updatedAt'])
+            && (request.resource.data.admins == null || (request.resource.data.admins is list && request.resource.data.admins.hasOnly(request.resource.data.members) && resource.data.createdBy in request.resource.data.admins))
+            && (!('description' in request.resource.data) || request.resource.data.description is string && request.resource.data.description.size() <= 300)
+            && (!('groupPhoto' in request.resource.data) || request.resource.data.groupPhoto is string && request.resource.data.groupPhoto.size() <= 330000)
+            && (!('announcementsOnly' in request.resource.data) || request.resource.data.announcementsOnly is bool)
             && request.resource.data.members is list
             && request.resource.data.members.size() >= 1
             && request.resource.data.members.size() <= 100)
