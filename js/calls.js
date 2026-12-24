@@ -295,13 +295,13 @@ async function answerCall() {
     await peer.setRemoteDescription(new RTCSessionDescription(data.offer));
     await applyQueuedCandidates();
     const answer = await peer.createAnswer();
-    await peer.setLocalDescription(answer);
     peer.onicecandidate = event => {
       if (event.candidate && callRef) {
         addDoc(collection(callRef, "calleeCandidates"), event.candidate.toJSON())
           .catch(error => console.warn("Callee ICE write:", error));
       }
     };
+    await peer.setLocalDescription(answer);
     await updateDoc(callRef, {
       answer: { type: answer.type, sdp: answer.sdp },
       status: "answered",
