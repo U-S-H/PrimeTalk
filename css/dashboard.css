@@ -449,3 +449,43 @@ body{
 .message.mine .message-body{box-shadow:0 5px 18px rgba(35,105,255,.09),inset 0 1px rgba(255,255,255,.07)}
 .new-btn,.message-form button[type=submit]{box-shadow:0 0 12px rgba(45,110,255,.13),0 0 16px rgba(255,45,75,.045),0 7px 22px rgba(20,50,100,.16)}
 @media(prefers-reduced-motion:reduce){body{animation:none;background-position:center}}
+
+
+/* Status / Updates experience */
+.status-page{display:flex;flex-direction:column;gap:14px;padding:16px 12px 24px}
+.status-own-row{display:flex;align-items:center;gap:13px;padding:12px 8px;border-bottom:1px solid var(--line)}
+.status-own-avatar,.status-ring{width:52px;height:52px;flex:0 0 52px;display:grid;place-items:center;overflow:hidden;border-radius:50%;background:linear-gradient(145deg,#203c61,#101b30);color:#eef6ff;font-weight:800}
+.status-own-avatar img,.status-ring img{width:100%;height:100%;object-fit:cover}
+.status-own-copy,.status-row-meta{display:flex;min-width:0;flex:1;flex-direction:column;gap:4px}
+.status-own-copy strong,.status-row-meta strong{font-size:13px;color:var(--text)}
+.status-own-copy small,.status-row-meta small,.status-row time{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status-add-btn{width:36px;height:36px;border:0;border-radius:50%;background:linear-gradient(135deg,#256de0,#e43b5c);color:white;font-size:23px;box-shadow:0 0 18px #397cff35}
+.status-create-cta{width:100%;justify-content:center}
+.status-section-title{padding:12px 5px 2px;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:1.4px}
+.status-list{display:flex;flex-direction:column;gap:4px}
+.status-row{display:flex;align-items:center;gap:13px;width:100%;padding:10px 7px;border:0;border-radius:13px;background:transparent;text-align:left;color:var(--text);cursor:pointer}
+.status-row:hover{background:#ffffff08}
+.status-ring{width:58px;height:58px;flex-basis:58px;padding:3px;border:2px solid #d94a69;background:linear-gradient(135deg,#245fe0,#ed4966)}
+.status-ring img{border:2px solid #0b1424;border-radius:50%}
+.status-ring.own-ring{border-color:#5b8dff}
+.status-viewer-dialog{width:min(520px,calc(100% - 22px));max-width:none;max-height:min(92dvh,850px);padding:0;border:1px solid #344b70;border-radius:24px;background:#080d18;color:var(--text);overflow:hidden}
+.status-viewer-dialog::backdrop{background:#02040bdc;backdrop-filter:blur(8px)}
+.status-viewer-card{position:relative;display:flex;flex-direction:column;gap:12px;max-height:92dvh;padding:18px;overflow:auto}
+.status-viewer-card>.close-btn{position:absolute;right:12px;top:10px;z-index:2}
+.status-viewer-head{display:flex;flex-direction:column;gap:3px;padding:4px 42px 4px 2px}
+.status-viewer-head strong{font-size:14px}.status-viewer-head small{color:var(--muted);font-size:11px}
+.status-viewer-media{display:block;width:100%;max-height:56dvh;object-fit:contain;border-radius:16px;background:#03060c}
+.status-viewer-text{margin:0;padding:12px 14px;border-radius:13px;background:#101d32;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.status-viewer-reactions{display:flex;justify-content:space-around;gap:8px;padding:7px;border:1px solid #ffffff12;border-radius:15px;background:#ffffff07}
+.status-viewer-reactions button{width:42px;height:42px;border:0;border-radius:12px;background:transparent;font-size:24px}
+.status-viewer-reactions button.selected{background:#294c80;box-shadow:0 0 14px #3c82ff55}
+.status-viewer-replies{display:flex;flex-direction:column;gap:6px;max-height:150px;overflow:auto}
+.status-reply-item{margin:0;padding:8px 11px;border-radius:12px;background:#111f33;color:#dceaff;font-size:12px}
+.status-reply-form{display:flex;gap:8px}
+.status-reply-form input{flex:1;min-width:0;margin:0;padding:11px 14px;border:1px solid #304867;border-radius:22px;background:#0d192b;color:white}
+.status-reply-form button{padding:0 17px;border:0;border-radius:22px;background:linear-gradient(110deg,#276de0,#b33c68);color:white;font-weight:700}
+.status-compose-card textarea,.status-compose-card select{width:100%;padding:12px;border:1px solid #2c4564;border-radius:12px;background:#0b1729;color:var(--text);font:inherit;resize:vertical}
+.status-compose-card textarea{margin-bottom:15px}
+.status-compose-card select{margin-bottom:15px}
+.status-compose-card input[type=file]{margin-bottom:15px}
+@media(max-width:680px){.status-page{padding:12px 8px 20px}.status-row{padding:11px 5px}.status-ring{width:58px;height:58px;flex-basis:58px}.status-viewer-dialog{width:100%;max-width:none;max-height:94dvh;border-radius:22px 22px 0 0;margin:auto 0 0}.status-viewer-card{max-height:94dvh;padding:16px}.status-viewer-media{max-height:52dvh}}
