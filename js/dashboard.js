@@ -114,7 +114,7 @@ async function watchStatuses(){
     const batches=await Promise.all(owners.map(async uid=>{
       try{
         const ref=collection(db,"users",uid,"statuses");
-        const q=uid===currentUser.uid?query(ref,orderBy("createdAt","desc"),limit(30)):query(ref,where("audience","==","contacts"),orderBy("createdAt","desc"),limit(30));
+        const q=uid===currentUser.uid?query(ref,orderBy("createdAt","desc"),limit(30)):query(ref,where("audience","==","contacts"),limit(30));
         const snap=await getDocs(q);
         return snap.docs.map(d=>({id:d.id,ownerUid:uid,...d.data()}));
       }catch(err){console.warn("Could not load statuses for",uid,err);return [];}
@@ -187,10 +187,10 @@ async function openStatusViewer(status,allStatuses){
   const replies=$("#status-viewer-replies");replies.innerHTML="";
   if(statusReplyUnsub){statusReplyUnsub();statusReplyUnsub=null;}
   if(status.ownerUid!==currentUser.uid){
-    const replyQuery=query(collection(db,"users",status.ownerUid,"statuses",status.id,"replies"),where("senderUid","==",currentUser.uid),orderBy("createdAt","asc"),limit(30));
+    const replyQuery=query(collection(db,"users",status.ownerUid,"statuses",status.id,"replies"),where("senderUid","==",currentUser.uid),limit(30));
     statusReplyUnsub=onSnapshot(replyQuery,snap=>{replies.innerHTML="";snap.forEach(d=>{const p=document.createElement("p");p.className="status-reply-item";p.textContent=d.data().text;replies.appendChild(p);});});
   }else{
-    const replyQuery=query(collection(db,"users",status.ownerUid,"statuses",status.id,"replies"),where("recipientUid","==",currentUser.uid),orderBy("createdAt","asc"),limit(50));
+    const replyQuery=query(collection(db,"users",status.ownerUid,"statuses",status.id,"replies"),where("recipientUid","==",currentUser.uid),limit(50));
     statusReplyUnsub=onSnapshot(replyQuery,snap=>{replies.innerHTML="";snap.forEach(d=>{const p=document.createElement("p");p.className="status-reply-item";p.textContent=(d.data().senderName||"Friend")+": "+d.data().text;replies.appendChild(p);});});
   }
   $("#status-reply-input").value="";
