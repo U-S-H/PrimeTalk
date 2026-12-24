@@ -6,3 +6,91 @@
 @media(max-width:680px){
   .call-overlay[data-call-kind="audio"] .call-videos{display:none!important;min-height:0!important}
 }
+
+
+/* PrimeTalk visual refresh — presentation only */
+:root{
+  --bg:#070b16;--panel:#101a2d;--panel2:#14243d;--text:#f5f8ff;
+  --muted:#9aabc4;--blue:#55a9ff;--cyan:#72e1f4;
+  --line:rgba(157,190,232,.16);
+}
+body{
+  background:
+    radial-gradient(ellipse at 12% 12%,rgba(39,132,220,.22),transparent 34%),
+    radial-gradient(ellipse at 88% 82%,rgba(42,94,190,.18),transparent 36%),
+    radial-gradient(ellipse at 55% 48%,rgba(26,66,112,.10),transparent 48%),
+    var(--bg);
+  background-attachment:fixed;
+}
+.shell{max-width:1280px;padding-top:30px;padding-bottom:24px}
+.topbar{padding:4px 0}
+.brand{font-size:23px;letter-spacing:-.9px}
+.brand-mark,.mini-logo{
+  background:linear-gradient(145deg,#8ae9f5 0%,#55b5ff 48%,#3978ed 100%);
+  box-shadow:0 8px 28px rgba(48,151,244,.28),inset 0 1px 0 #ffffff80;
+}
+.top-note{
+  padding:9px 13px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(14,27,47,.58);backdrop-filter:blur(14px)
+}
+.hero{gap:8%;padding:76px 0 72px}
+.eyebrow{color:#a4d9f6;letter-spacing:3px}
+.eyebrow-line{height:2px;border-radius:3px;box-shadow:0 0 12px #62d6f5}
+h1{font-size:clamp(52px,6.2vw,82px);line-height:1.02;letter-spacing:-4.6px}
+h1 span{
+  background:linear-gradient(100deg,#8ae8f2 0%,#62baff 48%,#8c9dff 100%);
+  -webkit-background-clip:text;background-clip:text
+}
+.hero-text{color:#b0bfd3;font-size:16px;max-width:490px}
+.feature-pills span{
+  border-color:rgba(130,190,235,.2);background:rgba(20,43,70,.48);
+  color:#d1e4f7;backdrop-filter:blur(10px);padding:10px 15px
+}
+.preview-note{color:#9aabc4}
+.avatar-stack b{box-shadow:0 4px 14px #0005}
+.auth-card{
+  border:1px solid rgba(129,190,238,.25);
+  background:linear-gradient(150deg,rgba(21,39,65,.96),rgba(10,20,37,.97));
+  border-radius:27px;padding:34px;
+  box-shadow:0 30px 100px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.055);
+  backdrop-filter:blur(22px)
+}
+.card-glow{background:#318bff30;filter:blur(68px)}
+.card-heading h2{font-size:25px}
+.tabs{background:#081426;border:1px solid rgba(145,181,225,.09);padding:5px}
+.tab{padding:12px 7px;transition:background .2s,color .2s,transform .2s}
+.tab.active{background:linear-gradient(120deg,#1e4266,#23466d);color:#fff;box-shadow:inset 0 1px 0 #ffffff14,0 4px 14px #0003}
+.form-intro{color:#aabbd1}
+label{color:#d0dced}
+input{
+  background:rgba(5,15,30,.78);border-color:rgba(143,178,220,.2);
+  border-radius:11px;padding:14px 15px;color:#f7fbff
+}
+input:focus{border-color:#68c9f3;box-shadow:0 0 0 3px rgba(77,168,255,.14),0 0 22px rgba(77,168,255,.08)}
+.primary-btn{
+  background:linear-gradient(105deg,#55baff 0%,#4a9bf5 52%,#6b9dff 100%);
+  color:#061426;border-radius:11px;padding:15px 17px;
+  box-shadow:0 10px 28px rgba(44,137,235,.25),inset 0 1px 0 #ffffff70;
+  transition:transform .2s,filter .2s,box-shadow .2s
+}
+.primary-btn:hover{transform:translateY(-2px);box-shadow:0 14px 34px rgba(44,137,235,.32)}
+.divider{color:#8097b5}
+.fine-print{color:#8496b1}
+footer{color:#8293ad;border-color:rgba(157,190,232,.13)}
+@media(max-width:850px){
+  .hero{padding:62px 0 54px;gap:38px}
+  .hero-copy{max-width:650px;margin:auto}
+}
+@media(max-width:480px){
+  .shell{padding-top:18px}
+  .hero{padding:42px 0 36px}
+  h1{font-size:clamp(43px,12vw,52px);letter-spacing:-2.8px}
+  .auth-card{padding:25px 21px}
+  .top-note{padding:8px 10px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .auth-card{animation:pt-card-in .65s cubic-bezier(.2,.7,.2,1) both}
+  .hero-copy{animation:pt-copy-in .7s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes pt-card-in{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes pt-copy-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+}
