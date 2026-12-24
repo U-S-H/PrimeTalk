@@ -112,12 +112,15 @@ async function startCall(kind) {
     // Do not gate calls on presence: a closed PWA may still be reachable by push.
     showOverlay(activeChat.name, kind === "video" ? "VIDEO CALL · RINGING" : "VOICE CALL · RINGING");
     startRingtone();callStartedAt=null;clearTimeout(callTimeout);callTimeout=setTimeout(()=>{if(currentCallRef){byId("call-state").textContent="NO ANSWER";byId("call-detail").textContent="No answer · saved as a missed call.";window.dispatchEvent(new CustomEvent("primetalk-toast",{detail:"No answer. The call was saved in call history."}));finishCall(true,"missed");}},45000);
-    setupPeer(); await addLocalTracks(kind);
+    // Reserve the call immediately so rapid taps cannot start overlapping calls.
     const callRef = doc(collection(dbRef, "chats", activeChat.chatId, "calls"));
     currentCallRef = callRef; currentCallId = callRef.id;
+    setupPeer(); await addLocalTracks(kind);
     const callerCandidates = collection(callRef, "callerCandidates");
     const calleeCandidates = collection(callRef, "calleeCandidates");
-    pc.onicecandidate = e => { if (e.candidate) addDoc(callerCandidates, e.candidate.toJSON()); };
+    pc.onicecandidate = e => {
+      if (e.candidate) addDoc(callerCandidates, e.candidate.toJSON()).catch(err => console.warn("Caller ICE candidate:", err));
+    };
     const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     await setDoc(callRef, {
@@ -169,7 +172,9 @@ async function answerIncoming() {
     await flushRemoteCandidates();
     const answer = await pc.createAnswer();
     const candidates = collection(currentCallRef, "calleeCandidates");
-    pc.onicecandidate = e => { if (e.candidate) addDoc(candidates, e.candidate.toJSON()); };
+    pc.onicecandidate = e => {
+      if (e.candidate) addDoc(candidates, e.candidate.toJSON()).catch(err => console.warn("Callee ICE candidate:", err));
+    };
     await pc.setLocalDescription(answer);
     await updateDoc(currentCallRef, { answer: { type: answer.type, sdp: answer.sdp }, status: "answered" });
     byId("call-state").textContent = callKind.toUpperCase() + " CALL · CONNECTING";showCallControls(callKind);
