@@ -17,7 +17,7 @@ let startupAuthResolved=false;
 const startupFailsafe=setTimeout(()=>{if(startupAuthResolved)return;const loader=$("#app-loader");if(!loader)return;const note=loader.querySelector(".loader-status");if(note)note.textContent="Could not verify your session. Please sign in again.";let retry=loader.querySelector(".loader-retry");if(!retry){retry=document.createElement("button");retry.className="loader-retry";retry.type="button";retry.textContent="Back to sign in";retry.addEventListener("click",()=>location.replace("./"));loader.appendChild(retry);}},12000);
 const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
 let currentUser = null, myProfile = null, activeView = "chats", activeChatId = null;
-let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [];
+let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [], presenceHeartbeatTimer = null;
 
 // Register auth immediately so later UI setup errors cannot strand the startup loader.
 onAuthStateChanged(auth,async user=>{
@@ -41,8 +41,14 @@ onAuthStateChanged(auth,async user=>{
     $("#my-handle").textContent="@"+myProfile.handle;
     $("#my-avatar").textContent=initials(myProfile.displayName);
     if(myProfile.photoURL){$("#my-avatar").style.backgroundImage="url("+JSON.stringify(myProfile.photoURL)+")";$("#my-avatar").style.backgroundSize="cover";$("#my-avatar").textContent="";}
-    setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true}).catch(err=>console.warn("PrimeTalk presence sync:",err));
-    window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
+    const presenceRef=doc(db,"presence",user.uid);
+    const refreshPresence=()=>setDoc(presenceRef,{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true}).catch(err=>console.warn("PrimeTalk presence sync:",err));
+    await refreshPresence();
+    if(presenceHeartbeatTimer)clearInterval(presenceHeartbeatTimer);
+    presenceHeartbeatTimer=setInterval(refreshPresence,45000);
+    window.addEventListener("online",refreshPresence);
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshPresence();});
+    window.addEventListener("beforeunload",()=>{setDoc(presenceRef,{uid:user.uid,state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
     initCallFeatures(rtdb,user);
     await withStartupTimeout(handleGroupInviteLink(),7000,"Group invite check");
   }catch(err){console.error("PrimeTalk profile setup issue:",err);toast("Some profile data could not load. Check your connection and refresh.");}
@@ -423,7 +429,7 @@ async function openChat(chatId, data, fromPop = false) {
   chatSearch.addEventListener("keydown",event=>{
     if(event.key==="Escape"){chatSearch.value="";chatSearch.dispatchEvent(new Event("input"));chatSearch.classList.add("hidden");}
   });
-  if(otherUid) stopPresence=onSnapshot(doc(db,"presence",otherUid),async snap=>{const p=snap.data(),el=$("#chat-presence");if(!el)return;const profile=await getDoc(doc(db,"publicProfiles",otherUid));const visible=profile.exists()?profile.data().showLastSeen!==false:true;el.textContent=p?.state==="online"?"● Online":visible&&p?.lastSeen?.toDate?"Last seen "+p.lastSeen.toDate().toLocaleString():"Offline";});
+  if(otherUid) stopPresence=onSnapshot(doc(db,"presence",otherUid),async snap=>{const p=snap.data(),el=$("#chat-presence");if(!el)return;const profile=await getDoc(doc(db,"publicProfiles",otherUid));const visible=profile.exists()?profile.data().showLastSeen!==false:true;const lastSeen=p?.lastSeen?.toDate?p.lastSeen.toDate():null;const fresh=!!lastSeen&&(Date.now()-lastSeen.getTime()<120000);el.textContent=p?.state==="online"&&fresh?"● Online":visible&&lastSeen?"Last seen "+lastSeen.toLocaleString():"Offline";});
   const q=query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","asc"),limit(100));
   const messageProfiles=new Map();
   stopMessages=onSnapshot(q,async snap=>{
@@ -925,7 +931,7 @@ $("#enable-notifications-btn").addEventListener("click",async()=>{const button=$
 
 $("#profile-edit-btn").addEventListener("click",()=>{$("#profile-name").value=myProfile?.displayName||"";$("#profile-handle").value=myProfile?.handle||"";$("#profile-bio").value=myProfile?.bio||"";$("#profile-status").value=myProfile?.status||"";$("#profile-show-last-seen").checked=myProfile?.showLastSeen!==false;loadBlockedUsers();$("#profile-avatar-file").value="";$("#profile-cover-file").value="";$("#profile-feedback").textContent="";$("#profile-dialog").showModal();});
 $("#save-profile-btn").addEventListener("click",async()=>{const feedback=$("#profile-feedback"),displayName=$("#profile-name").value.trim(),handle=$("#profile-handle").value.trim().replace(/^@/,"").toLowerCase(),bio=$("#profile-bio").value.trim(),status=$("#profile-status").value.trim(),showLastSeen=$("#profile-show-last-seen").checked,file=$("#profile-avatar-file").files[0],coverFile=$("#profile-cover-file").files[0];if(!displayName){feedback.textContent="Please enter your name.";return;}if(!/^[a-z0-9_]{3,20}$/.test(handle)){feedback.textContent="Username must be 3–20 characters (a-z, 0-9, _).";return;}feedback.textContent="Saving…";try{if(handle!==myProfile.handle){const taken=await getDocs(query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1)));if(!taken.empty && taken.docs[0].id!==currentUser.uid)throw new Error("That username is already taken.");}let photoURL=myProfile.photoURL||"",coverURL=myProfile.coverURL||"";if(file)photoURL=await compressImage(file);if(coverFile)coverURL=await compressImage(coverFile,420000);await updateDoc(doc(db,"publicProfiles",currentUser.uid),{displayName,displayNameLower:displayName.toLowerCase(),handle,bio,status,showLastSeen,photoURL,coverURL,updatedAt:serverTimestamp()});await updateProfile(currentUser,{displayName,photoURL});myProfile={...myProfile,displayName,displayNameLower:displayName.toLowerCase(),handle,bio,status,showLastSeen,photoURL,coverURL};$("#my-name").textContent=displayName;$("#my-handle").textContent="@"+handle;$("#my-avatar").textContent=photoURL?"":initials(displayName);$("#my-avatar").style.backgroundImage=photoURL?"url("+JSON.stringify(photoURL)+")":"";$("#my-avatar").style.backgroundSize="cover";$("#profile-dialog").close();toast("Profile updated!");}catch(err){feedback.textContent=err.message;}});
-$("#logout-btn").addEventListener("click",async()=>{try{await setDoc(doc(db,"presence",currentUser.uid),{uid:currentUser.uid,state:"offline",lastSeen:serverTimestamp()},{merge:true});await signOut(auth);window.location.href="./";}catch(e){toast(e.message);}});
+$("#logout-btn").addEventListener("click",async()=>{try{if(presenceHeartbeatTimer){clearInterval(presenceHeartbeatTimer);presenceHeartbeatTimer=null;}await setDoc(doc(db,"presence",currentUser.uid),{uid:currentUser.uid,state:"offline",lastSeen:serverTimestamp()},{merge:true});await signOut(auth);window.location.href="./";}catch(e){toast(e.message);}});
 document.querySelectorAll(".nav-item[data-view],.mobile-nav-item[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));
 $("#find-friend-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
 $("#welcome-add-btn").addEventListener("click",()=>$("#friend-dialog").showModal());
