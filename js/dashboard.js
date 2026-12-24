@@ -25,6 +25,23 @@ function safeText(value="") { return String(value).replace(/[&<>"']/g, c => ({"&
 function initials(name="P") { return name.trim().slice(0,1).toUpperCase() || "P"; }
 function compressImage(file,maxBytes=280000){return new Promise((resolve,reject)=>{if(!file.type.startsWith("image/"))return reject(new Error("Please choose an image file."));const reader=new FileReader();reader.onerror=()=>reject(new Error("Could not read image."));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error("Invalid image."));img.onload=()=>{const canvas=document.createElement("canvas");const scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);let quality=.82;const encode=()=>{const data=canvas.toDataURL("image/jpeg",quality);if(data.length>maxBytes*1.37&&quality>.35){quality-=.1;return encode();}if(data.length>maxBytes*1.37)return reject(new Error("Image too large. Choose a smaller photo."));resolve(data);};encode();};img.src=reader.result;};reader.readAsDataURL(file);});}
 function showEmpty(text) { list.innerHTML = '<div class="empty-state">'+safeText(text)+'</div>'; }
+function setReplyDraft(id,senderName,text) {
+  window.replyDraft={id,senderName,text};
+  const form=$("#message-form");
+  if(form){
+    form.querySelector(".reply-preview")?.remove();
+    const preview=document.createElement("div");preview.className="reply-preview";
+    const accent=document.createElement("span");accent.className="reply-preview-accent";
+    const copy=document.createElement("div");copy.className="reply-preview-copy";
+    const label=document.createElement("strong");label.textContent="Replying to "+senderName;
+    const excerpt=document.createElement("small");excerpt.textContent=text||"Attachment";
+    copy.append(label,excerpt);
+    const close=document.createElement("button");close.type="button";close.className="reply-preview-close";close.setAttribute("aria-label","Cancel reply");close.textContent="×";
+    close.addEventListener("click",()=>{window.replyDraft=null;preview.remove();});
+    preview.append(accent,copy,close);form.parentNode.insertBefore(preview,form);
+  }
+  const field=$("#message-input");if(field){field.placeholder="Write a reply…";field.focus();}
+}
 
 let appHistoryReady = false;
 function closeActiveChat() {
@@ -238,16 +255,16 @@ async function openChat(chatId, data, fromPop = false) {
       else {const text=document.createElement("div");text.textContent=m.text||"";body.appendChild(text);if(m.edited){const edited=document.createElement("small");edited.className="edited-label";edited.textContent=" · edited";body.appendChild(edited);}}
       const time=document.createElement("small");time.textContent=m.createdAt?.toDate?m.createdAt.toDate().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"sending";body.appendChild(time);
       const actions=document.createElement("div");actions.className="message-actions";
-      const reply=document.createElement("button");reply.type="button";reply.textContent="Reply";reply.addEventListener("click",()=>{window.replyDraft={id:d.id,senderName:sender.displayName||"Member",text:m.text||"Attachment"};$("#message-input").placeholder="Replying to "+window.replyDraft.senderName+"…";$("#message-input").focus();});
-      const react=document.createElement("button");react.type="button";react.textContent="☺ React";react.addEventListener("click",()=>{const picker=document.createElement("span");picker.className="reaction-picker";REACTIONS.forEach(emoji=>{const rb=document.createElement("button");rb.type="button";rb.textContent=emoji;rb.addEventListener("click",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:emoji});picker.remove();}catch(err){toast("Reaction failed: "+err.message);}});picker.appendChild(rb);});actions.appendChild(picker);});
-      const copy=document.createElement("button");copy.type="button";copy.textContent="Copy";
+      const reply=document.createElement("button");reply.type="button";reply.textContent="↩ Reply";reply.setAttribute("aria-label","Reply to message");reply.addEventListener("click",()=>{setReplyDraft(d.id,sender.displayName||"Member",m.text||"Attachment");});
+      const react=document.createElement("button");react.type="button";react.textContent="☺";react.setAttribute("aria-label","Add a reaction");react.title="Add a reaction";react.addEventListener("click",()=>{actions.querySelector(".reaction-picker")?.remove();const picker=document.createElement("span");picker.className="reaction-picker";REACTIONS.forEach(emoji=>{const rb=document.createElement("button");rb.type="button";rb.textContent=emoji;rb.addEventListener("click",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:emoji});picker.remove();}catch(err){toast("Reaction failed: "+err.message);}});picker.appendChild(rb);});actions.appendChild(picker);});
+      const copy=document.createElement("button");copy.type="button";copy.textContent="⧉";copy.setAttribute("aria-label","Copy message");copy.title="Copy message";
       copy.addEventListener("click",async()=>{
         const value=m.text||m.replyTo?.text||"";
         if(!value){toast("This message has no text to copy.");return;}
         try{await navigator.clipboard.writeText(value);toast("Message copied.");}
         catch{toast("Clipboard access is unavailable in this browser.");}
       });
-      const more=document.createElement("button");more.type="button";more.textContent="More";more.addEventListener("click",()=>showMessageMenu(d.id,m,sender,chatId));
+      const more=document.createElement("button");more.type="button";more.textContent="···";more.setAttribute("aria-label","More message options");more.title="More options";more.addEventListener("click",()=>showMessageMenu(d.id,m,sender,chatId));
       actions.append(reply,react,copy,more);body.appendChild(actions);
       let pressTimer=null,startX=0,startY=0,held=false;
       el.addEventListener("dblclick",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:"❤️"});}catch(err){toast(err.message);}});
@@ -255,7 +272,7 @@ async function openChat(chatId, data, fromPop = false) {
       el.addEventListener("touchmove",e=>{if(Math.abs(e.touches[0].clientX-startX)>12||Math.abs(e.touches[0].clientY-startY)>12)clearTimeout(pressTimer);},{passive:true});
       el.addEventListener("touchend",e=>{clearTimeout(pressTimer);if(held)return;const dx=e.changedTouches[0].clientX-startX;if(dx < -65){window.replyDraft={id:d.id,senderName:sender.displayName||"Member",text:m.text||"Attachment"};const field=$("#message-input");field.placeholder="Replying to "+window.replyDraft.senderName+"…";field.focus();}else if(dx>65){updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:"❤️"}).catch(err=>toast(err.message));}});
       el.addEventListener("contextmenu",e=>{e.preventDefault();showMessageMenu(d.id,m,sender,chatId);});
-      if(m.reactions){const line=document.createElement("div");line.className="message-reactions";Object.values(m.reactions).forEach(emoji=>{const chip=document.createElement("span");chip.textContent=emoji;line.appendChild(chip);});body.appendChild(line);}
+      if(m.reactions){const grouped={};Object.entries(m.reactions).forEach(([uid,emoji])=>{if(emoji)grouped[emoji]=(grouped[emoji]||0)+1;});const line=document.createElement("div");line.className="message-reactions";Object.entries(grouped).forEach(([emoji,count])=>{const chip=document.createElement("span");chip.className="reaction-chip"+(m.reactions[currentUser.uid]===emoji?" mine-reaction":"");chip.textContent=emoji+(count>1?" "+count:"");line.appendChild(chip);});body.appendChild(line);}
       el.append(avatar,body);messagesEl.appendChild(el);
     });
     messagesEl.scrollTop=messagesEl.scrollHeight;
@@ -287,7 +304,7 @@ async function openChat(chatId, data, fromPop = false) {
     try{
       const replyTo=window.replyDraft?{messageId:window.replyDraft.id,senderName:window.replyDraft.senderName,text:window.replyDraft.text}:null;
       await addDoc(collection(db,"chats",chatId,"messages"),{senderId:currentUser.uid,text,type:"text",...(replyTo?{replyTo}:{}),createdAt:serverTimestamp()});
-      window.replyDraft=null;input.placeholder="Write a message…";
+      window.replyDraft=null;input.placeholder="Write a message…";$("#message-form").parentNode.querySelector(".reply-preview")?.remove();
       await updateDoc(doc(db,"chats",chatId),{lastMessage:text.slice(0,120),lastSenderUid:currentUser.uid,updatedAt:serverTimestamp(),["typing."+currentUser.uid]:false});
     }catch(err){toast("Message not sent: "+err.message);input.value=text;}
   });
@@ -295,11 +312,11 @@ async function openChat(chatId, data, fromPop = false) {
 function showMessageMenu(messageId,message,sender,chatId) {
   document.querySelector(".message-context-menu")?.remove();
   const menu=document.createElement("div");menu.className="message-context-menu";
-  const actions=[["Reply",()=>{window.replyDraft={id:messageId,senderName:sender.displayName||"Member",text:message.text||"Attachment"};$("#message-input").placeholder="Replying to "+window.replyDraft.senderName+"…";$("#message-input").focus();}],["❤️ React",()=>updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:"❤️"})],["😂 React",()=>updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:"😂"})],["Copy",()=>navigator.clipboard.writeText(message.text||"")],["Forward",async()=>{const targets=chatCache.filter(chat=>chat.id!==chatId);if(!targets.length){toast("Open or create another conversation first.");return;}const menuText=targets.map((chat,index)=>(index+1)+". "+(chat.name||chat.memberNames?.[chat.members?.find(uid=>uid!==currentUser.uid)]||"Conversation")).join("\n");const answer=prompt("Forward to which chat? Enter its number:\n"+menuText);const index=Number(answer)-1;if(!Number.isInteger(index)||index<0||index>=targets.length)return;const target=targets[index],payload={senderId:currentUser.uid,type:message.type||"text",forwarded:true,forwardedFrom:message.senderId,createdAt:serverTimestamp()};if(message.text)payload.text=message.text;if(message.imageDataUrl)payload.imageDataUrl=message.imageDataUrl;if(message.audioDataUrl)payload.audioDataUrl=message.audioDataUrl;if(!payload.text&&!payload.imageDataUrl&&!payload.audioDataUrl){toast("This message cannot be forwarded.");return;}await addDoc(collection(db,"chats",target.id,"messages"),payload);await updateDoc(doc(db,"chats",target.id),{lastMessage:"↪ Forwarded message",lastSenderUid:currentUser.uid,updatedAt:serverTimestamp()});toast("Message forwarded.");}]];
+  const actions=[["Reply",()=>{setReplyDraft(messageId,sender.displayName||"Member",message.text||"Attachment");}],["❤️ React",()=>updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:"❤️"})],["😂 React",()=>updateDoc(doc(db,"chats",chatId,"messages",messageId),{["reactions."+currentUser.uid]:"😂"})],["Copy",()=>navigator.clipboard.writeText(message.text||"")],["Forward",async()=>{const targets=chatCache.filter(chat=>chat.id!==chatId);if(!targets.length){toast("Open or create another conversation first.");return;}const menuText=targets.map((chat,index)=>(index+1)+". "+(chat.name||chat.memberNames?.[chat.members?.find(uid=>uid!==currentUser.uid)]||"Conversation")).join("\n");const answer=prompt("Forward to which chat? Enter its number:\n"+menuText);const index=Number(answer)-1;if(!Number.isInteger(index)||index<0||index>=targets.length)return;const target=targets[index],payload={senderId:currentUser.uid,type:message.type||"text",forwarded:true,forwardedFrom:message.senderId,createdAt:serverTimestamp()};if(message.text)payload.text=message.text;if(message.imageDataUrl)payload.imageDataUrl=message.imageDataUrl;if(message.audioDataUrl)payload.audioDataUrl=message.audioDataUrl;if(!payload.text&&!payload.imageDataUrl&&!payload.audioDataUrl){toast("This message cannot be forwarded.");return;}await addDoc(collection(db,"chats",target.id,"messages"),payload);await updateDoc(doc(db,"chats",target.id),{lastMessage:"↪ Forwarded message",lastSenderUid:currentUser.uid,updatedAt:serverTimestamp()});toast("Message forwarded.");}]];
   if(message.senderId===currentUser.uid && message.type==="text")actions.push(["Edit message",async()=>{const next=prompt("Edit your message:",message.text||"");if(next===null)return;const value=next.trim();if(!value){toast("Message cannot be empty.");return;}if(value.length>4000){toast("Message is too long (max 4000 characters).");return;}await updateDoc(doc(db,"chats",chatId,"messages",messageId),{text:value,edited:true});toast("Message updated.");}]);
   if(message.senderId===currentUser.uid)actions.push(["Delete for everyone",async()=>{if(confirm("Delete this message for everyone?"))await deleteDoc(doc(db,"chats",chatId,"messages",messageId));}]);
   actions.forEach(([label,run])=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.addEventListener("click",async()=>{try{await run();}catch(err){toast(err.message);}menu.remove();});menu.appendChild(b);});
-  document.body.appendChild(menu);const close=e=>{if(!menu.contains(e.target)){menu.remove();document.removeEventListener("pointerdown",close);}};setTimeout(()=>document.addEventListener("pointerdown",close),0);
+  menu.setAttribute("role","menu");menu.querySelectorAll("button").forEach(b=>b.setAttribute("role","menuitem"));document.body.appendChild(menu);const close=e=>{if(!menu.contains(e.target)){menu.remove();document.removeEventListener("pointerdown",close);}};setTimeout(()=>document.addEventListener("pointerdown",close),0);
 }
 async function loadBlockedUsers() {
   const root=$("#blocked-users-list");if(!root)return;root.textContent="Loading…";
