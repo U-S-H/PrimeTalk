@@ -348,7 +348,7 @@ async function openChat(chatId, data, fromPop = false) {
   setActiveCallChat({chatId, otherUid, isGroup, name:title, myName:myProfile?.displayName, myPhotoURL:myProfile?.photoURL || ""});
   chatPanel.innerHTML='<div class="chat-head"><button type="button" class="chat-back" id="chat-back-btn" aria-label="Back to conversations">‹</button><button type="button" class="chat-profile-open" id="chat-profile-open"><span class="person-avatar">'+safeText(initials(title))+'</span><span class="chat-head-meta"><strong>'+safeText(title)+'</strong><small id="chat-presence">'+safeText(subtitle)+'</small></span></button><input id="chat-search-input" class="chat-search-input hidden" type="search" placeholder="Find in chat…" aria-label="Search messages"><button type="button" id="chat-search-toggle" class="call-btn" title="Search in conversation" aria-label="Search in conversation">⌕</button><button type="button" id="call-history-toggle" class="call-btn" title="Call history" aria-label="Call history">◷</button><div class="call-buttons">'+(!isGroup?'<button class="call-btn" data-call-kind="audio" title="Voice call" aria-label="Voice call">☎</button><button class="call-btn" data-call-kind="video" title="Video call" aria-label="Video call">▣</button>':'')+'</div></div><div class="messages" id="messages"></div><div id="typing-indicator" class="typing-indicator"></div><form class="message-form" id="message-form"><input id="message-input" maxlength="4000" placeholder="Write a message…" autocomplete="off" required><button type="button" id="attach-btn" class="record-btn" title="Attach image">＋</button><input id="image-file" type="file" accept="image/*" hidden><button type="button" id="record-btn" class="record-btn" title="Record voice message">🎙</button><button type="submit">Send ➤</button></form>';
   $("#chat-back-btn")?.addEventListener("click",()=>{ if (activeChatId) history.back(); else closeActiveChat(); });
-  if(otherUid) $("#chat-profile-open")?.addEventListener("click",()=>showProfile(otherUid));
+  if(isGroup) $("#chat-profile-open")?.addEventListener("click",()=>openGroupInfo(chatId,data)); else if(otherUid) $("#chat-profile-open")?.addEventListener("click",()=>showProfile(otherUid));
   if(chatPartnerProfile?.photoURL){const av=$("#chat-profile-open .person-avatar");av.style.backgroundImage="url("+JSON.stringify(chatPartnerProfile.photoURL)+")";av.classList.add("has-photo");av.textContent="";}
   $("#call-history-toggle").addEventListener("click",async()=>{
     let panel=$("#call-history-panel");
@@ -640,6 +640,60 @@ async function acceptRequest(requestId, fromUid) {
     await batch.commit(); toast("Friend added!");
   }catch(err){toast("Could not accept request: "+err.message);}
 }
+
+let groupInfoContext=null;
+async function openGroupInfo(chatId,data){
+  groupInfoContext={chatId,data};
+  const members=data.members||[],admins=data.admins||[data.createdBy];
+  $("#group-info-title").textContent=data.name||"Group";
+  $("#group-info-summary").textContent=members.length+" members · "+(admins.includes(currentUser.uid)?"You are an admin":"Group member");
+  $("#group-rename-input").value=data.name||"";
+  $("#group-rename-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
+  $("#group-add-input").disabled=!admins.includes(currentUser.uid);
+  $("#group-add-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
+  $("#group-member-list").innerHTML="";
+  members.forEach(uid=>{
+    const row=document.createElement("div");row.className="group-member-row";
+    const name=document.createElement("span");name.textContent=(data.memberNames||{})[uid]||"Member";
+    const role=document.createElement("small");role.textContent=admins.includes(uid)?"Admin":uid===currentUser.uid?"You":"Member";
+    row.append(name,role);
+    if(admins.includes(currentUser.uid)&&uid!==currentUser.uid){
+      const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.addEventListener("click",()=>removeGroupMember(uid));row.appendChild(remove);
+    }
+    $("#group-member-list").appendChild(row);
+  });
+  $("#group-info-feedback").textContent="";
+  $("#group-info-dialog").showModal();
+}
+async function saveGroupName(){
+  if(!groupInfoContext)return;const {chatId,data}=groupInfoContext;
+  if(!(data.admins||[data.createdBy]).includes(currentUser.uid))return;
+  const name=$("#group-rename-input").value.trim();if(!name)return;
+  try{await updateDoc(doc(db,"chats",chatId),{name,updatedAt:serverTimestamp()});toast("Group name updated.");$("#group-info-dialog").close();await openChat(chatId,{...data,name});}catch(e){$("#group-info-feedback").textContent=e.message;}
+}
+async function addGroupMembers(){
+  if(!groupInfoContext)return;const {chatId,data}=groupInfoContext;
+  if(!(data.admins||[data.createdBy]).includes(currentUser.uid))return;
+  try{
+    const members=[...(data.members||[])],memberNames={...(data.memberNames||{})};
+    const handles=$("#group-add-input").value.split(",").map(x=>x.trim().replace(/^@/,"").toLowerCase()).filter(Boolean);
+    for(const handle of handles){const found=await getDocs(query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1)));if(found.empty)throw new Error("Could not find @"+handle);const uid=found.docs[0].data().uid;if(!members.includes(uid)){members.push(uid);memberNames[uid]=found.docs[0].data().displayName||"Member";}}
+    if(members.length>100)throw new Error("Groups can have up to 100 members.");
+    await updateDoc(doc(db,"chats",chatId),{members,memberNames,updatedAt:serverTimestamp()});
+    toast("Members added.");$("#group-add-input").value="";await openGroupInfo(chatId,{...data,members,memberNames});
+  }catch(e){$("#group-info-feedback").textContent=e.message;}
+}
+async function removeGroupMember(uid){
+  if(!groupInfoContext)return;const {chatId,data}=groupInfoContext;
+  if(!confirm("Remove this member from the group?"))return;
+  try{const members=data.members.filter(x=>x!==uid);await updateDoc(doc(db,"chats",chatId),{members,updatedAt:serverTimestamp()});await openGroupInfo(chatId,{...data,members});toast("Member removed.");}catch(e){$("#group-info-feedback").textContent=e.message;}
+}
+async function leaveGroup(){
+  if(!groupInfoContext)return;const {chatId,data}=groupInfoContext;
+  if(!confirm("Leave this group?"))return;
+  try{const members=data.members.filter(x=>x!==currentUser.uid);if(!members.length)throw new Error("You are the last member. Delete group is not available yet.");await updateDoc(doc(db,"chats",chatId),{members,updatedAt:serverTimestamp()});$("#group-info-dialog").close();closeActiveChat();toast("You left the group.");}catch(e){$("#group-info-feedback").textContent=e.message;}
+}
+
 async function createGroup() {
   const name=$("#group-name").value.trim(), raw=$("#group-members").value.trim();
   const feedback=$("#group-feedback"); feedback.classList.remove("error");
@@ -678,6 +732,10 @@ $("#welcome-add-btn").addEventListener("click",()=>$("#friend-dialog").showModal
 $("#close-view-profile").addEventListener("click",()=>$("#view-profile-dialog").close());$("#profile-view-add").addEventListener("click",()=>{if(window.profileBeingViewed)sendRequestToProfile(window.profileBeingViewed);});$("#profile-view-block").addEventListener("click",blockProfile);$("#send-request-btn").addEventListener("click",searchPeople);$("#friend-handle").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();searchPeople();}});
 $("#new-group-btn").addEventListener("click",()=>$("#group-dialog").showModal());
 $("#create-group-btn").addEventListener("click",createGroup);
+$("#close-group-info").addEventListener("click",()=>$("#group-info-dialog").close());
+$("#group-rename-btn").addEventListener("click",saveGroupName);
+$("#group-add-btn").addEventListener("click",addGroupMembers);
+$("#group-leave-btn").addEventListener("click",leaveGroup);
 $("#search-input").addEventListener("input",e=>{
   const term=e.target.value.trim().toLowerCase();
   document.querySelectorAll(".person-row").forEach(row=>row.classList.toggle("hidden",!row.textContent.toLowerCase().includes(term)));
