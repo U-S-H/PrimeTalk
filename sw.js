@@ -65,7 +65,6 @@ const APP_SHELL = [
   "./js/calls.js",
   "./js/notifications.js",
   "./js/pwa.js",
-  "./firebase-messaging-sw.js"
 ];
 
 self.addEventListener("install", event => {
