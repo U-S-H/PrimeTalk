@@ -549,3 +549,7 @@ body{
 .app-loader .loader-credit i{font-style:normal;background:linear-gradient(90deg,#ff7188,#76aaff);-webkit-background-clip:text;background-clip:text;color:transparent}
 .app-loader .loader-retry{margin-top:4px;padding:10px 17px;border:1px solid rgba(112,158,255,.35);border-radius:10px;background:linear-gradient(100deg,rgba(255,67,99,.16),rgba(64,123,255,.2));color:#f3f7ff;font:700 11px "DM Sans",system-ui,sans-serif;cursor:pointer}
 .app-loader .loader-retry:hover{border-color:#75a9ff;box-shadow:0 0 20px rgba(77,139,255,.2)}
+
+/* Compact, understated product attribution */
+.app-loader .loader-credit{display:block;margin-top:9px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:rgba(165,180,205,.62);font:500 9px/1.4 "DM Sans",system-ui,sans-serif;letter-spacing:.15px;backdrop-filter:none}
+.app-loader .loader-credit strong{font:600 9px/1.4 "DM Sans",system-ui,sans-serif;color:rgba(205,216,235,.78);letter-spacing:.1px}
