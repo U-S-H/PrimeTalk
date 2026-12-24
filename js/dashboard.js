@@ -414,14 +414,21 @@ async function openChat(chatId, data, fromPop = false) {
       });
       const more=document.createElement("button");more.type="button";more.textContent="···";more.setAttribute("aria-label","More message options");more.title="More options";more.addEventListener("click",()=>showMessageMenu(d.id,m,sender,chatId));
       actions.append(reply,react,copy,more);body.appendChild(actions);
-      let pressTimer=null,startX=0,startY=0,held=false,swiping=false;
+      let pressTimer=null,startX=0,startY=0,held=false,swiping=false,lastTapAt=0,lastTapX=0,lastTapY=0;
       const resetSwipe=()=>{el.style.transform="";el.classList.remove("swiping","swipe-reply-ready");};
       const beginReply=()=>setReplyDraft(d.id,sender.displayName||"Member",m.text||"Attachment");
-      el.addEventListener("dblclick",async()=>{try{await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:"❤️"});}catch(err){toast(err.message);}});
+      const reactWithHeart=async()=>{
+        try{
+          await updateDoc(doc(db,"chats",chatId,"messages",d.id),{["reactions."+currentUser.uid]:"❤️"});
+          el.classList.remove("heart-pop");void el.offsetWidth;el.classList.add("heart-pop");
+          setTimeout(()=>el.classList.remove("heart-pop"),520);
+        }catch(err){toast("Reaction failed: "+err.message);}
+      };
+      el.addEventListener("dblclick",reactWithHeart);
       el.addEventListener("touchstart",e=>{
         if(e.touches.length!==1)return;
         startX=e.touches[0].clientX;startY=e.touches[0].clientY;held=false;swiping=false;
-        pressTimer=setTimeout(()=>{held=true;resetSwipe();showMessageMenu(d.id,m,sender,chatId);},520);
+        pressTimer=setTimeout(()=>{held=true;lastTapAt=0;resetSwipe();showMessageMenu(d.id,m,sender,chatId);},520);
       },{passive:true});
       el.addEventListener("touchmove",e=>{
         if(e.touches.length!==1)return;
@@ -438,7 +445,13 @@ async function openChat(chatId, data, fromPop = false) {
         clearTimeout(pressTimer);
         if(held){resetSwipe();return;}
         const dx=e.changedTouches[0].clientX-startX;
-        if(swiping&&Math.abs(dx)>54){beginReply();}
+        const endX=e.changedTouches[0].clientX,endY=e.changedTouches[0].clientY;
+        if(swiping&&Math.abs(dx)>54){beginReply();lastTapAt=0;}
+        else if(!swiping){
+          const now=Date.now(),tapDistance=Math.hypot(endX-lastTapX,endY-lastTapY);
+          if(lastTapAt&&now-lastTapAt<300&&tapDistance<34){lastTapAt=0;reactWithHeart();}
+          else{lastTapAt=now;lastTapX=endX;lastTapY=endY;}
+        }
         resetSwipe();swiping=false;
       },{passive:true});
       el.addEventListener("touchcancel",()=>{clearTimeout(pressTimer);resetSwipe();swiping=false;});
