@@ -680,7 +680,7 @@ async function handleGroupInviteLink(){
   if(!chatId||!code)return;
   try{const snap=await getDoc(doc(db,"chats",chatId));if(!snap.exists()||snap.data().isGroup!==true||snap.data().inviteCode!==code)throw new Error("This group invite link is invalid or expired.");
     const group=snap.data();if((group.members||[]).includes(currentUser.uid)){toast("You are already in this group.");return;}
-    await setDoc(doc(db,"chats",chatId,"joinRequests",currentUser.uid),{uid:currentUser.uid,displayName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",status:"pending",createdAt:serverTimestamp()},{merge:true});
+    await setDoc(doc(db,"chats",chatId,"joinRequests",currentUser.uid),{uid:currentUser.uid,displayName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",inviteCode:code,status:"pending",createdAt:serverTimestamp()},{merge:true});
     toast("Join request sent. An admin must approve it.");history.replaceState(history.state,"",location.pathname);
   }catch(e){toast(e.message||"Could not request group access.");}
 }
