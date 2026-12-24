@@ -166,7 +166,6 @@ $("#publish-status-btn").addEventListener("click",async()=>{
   const feedback=$("#status-compose-feedback"),text=$("#status-text").value.trim(),file=$("#status-media").files[0],audience=$("#status-audience").value,button=$("#publish-status-btn");
   if(!text&&!file){feedback.textContent="Write something or choose a photo/video.";return;}
   if(file&&!/^(image|video)\//.test(file.type)){feedback.textContent="Choose an image or video file.";return;}
-  if(file&&!/^(image|video)\//.test(file.type)){feedback.textContent="Choose an image or video file.";return;}
   button.disabled=true;feedback.textContent="Sharing your status…";
   try{
     const statusRef=doc(collection(db,"users",currentUser.uid,"statuses"));
