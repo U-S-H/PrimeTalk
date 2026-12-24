@@ -180,6 +180,9 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if isChatMember(chatId) && directChatAllowed(get(/databases/$(database)/documents/chats/$(chatId)).data);
         allow create: if isChatMember(chatId) && directChatAllowed(get(/databases/$(database)/documents/chats/$(chatId)).data)
+          && (get(/databases/$(database)/documents/chats/$(chatId)).data.isGroup != true
+            || get(/databases/$(database)/documents/chats/$(chatId)).data.announcementsOnly != true
+            || request.auth.uid in (get(/databases/$(database)/documents/chats/$(chatId)).data.admins == null ? [get(/databases/$(database)/documents/chats/$(chatId)).data.createdBy] : get(/databases/$(database)/documents/chats/$(chatId)).data.admins))
           && request.resource.data.senderId == request.auth.uid
           && ((request.resource.data.type == 'text'
             && request.resource.data.text is string
