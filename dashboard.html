@@ -11,14 +11,14 @@
   <div class="app-shell">
     <aside class="sidebar">
       <a class="brand" href="./dashboard.html"><span class="brand-mark">P</span><span>Prime<span>Talk</span></span></a>
-      <div class="me-card"><div class="avatar" id="my-avatar">P</div><div class="me-meta"><strong id="my-name">Loading…</strong><small id="my-handle">@member</small></div><button id="profile-edit-btn" class="icon-btn" title="Edit profile" aria-label="Edit profile">✎</button><button id="logout-btn" class="icon-btn" title="Sign out" aria-label="Sign out">↪</button></div>
+      <div class="me-card"><div class="avatar" id="my-avatar">P</div><div class="me-meta"><strong id="my-name">Loading…</strong><small id="my-handle">@member</small></div><button id="profile-edit-btn" class="icon-btn" title="Edit profile" aria-label="Edit profile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16z"/></svg></button><button id="logout-btn" class="icon-btn" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg></button></div>
       <div class="nav-label">WORKSPACE</div>
       <nav class="side-nav">
-        <button class="nav-item active" data-view="chats"><span>◫</span> Messages <em id="chat-count">0</em></button>
-        <button class="nav-item" data-view="friends"><span>♧</span> Friends</button>
-        <button class="nav-item" data-view="requests"><span>♢</span> Requests <em id="request-count">0</em></button>
-        <button class="nav-item" data-view="groups"><span>◎</span> Groups</button>
-        <button class="nav-item" id="enable-notifications-btn" type="button"><span>♧</span> Enable alerts</button>
+        <button class="nav-item active" data-view="chats"><span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.7-3.4A7.5 7.5 0 1 1 20 11.5Z"/></svg></span> Messages <em id="chat-count">0</em></button>
+        <button class="nav-item" data-view="friends"><span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0M16 5.5a3.5 3.5 0 0 1 0 6.8M17 14a5.5 5.5 0 0 1 4.2 5.3"/></svg></span> Friends</button>
+        <button class="nav-item" data-view="requests"><span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 12 12 21 3 12Z"/><path d="M12 8v8m-4-4h8"/></svg></span> Requests <em id="request-count">0</em></button>
+        <button class="nav-item" data-view="groups"><span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0m.5-5a5 5 0 0 1 5.5 5"/></svg></span> Groups</button>
+        <button class="nav-item" id="enable-notifications-btn" type="button"><span class="nav-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12h4"/></svg></span> Enable alerts</button>
       </nav>
       <div class="sidebar-bottom"><div class="secure-note"><span>✦</span><div><b>Your space, your people</b><small>Connect with care.</small></div></div><small class="version">PRIMETALK · EARLY ACCESS</small></div>
     </aside>
@@ -26,7 +26,7 @@
       <header class="main-header"><div><p class="kicker">YOUR CONNECTIONS</p><h1 id="view-title">Messages</h1></div><button class="new-btn" id="new-group-btn">＋ New group</button></header>
       <section class="content-grid">
         <div class="list-panel">
-          <div class="search-wrap"><span>⌕</span><input id="search-input" placeholder="Search people or conversations…" autocomplete="off"></div>
+          <div class="search-wrap"><span class="search-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></span><input id="search-input" placeholder="Search people or conversations…" autocomplete="off"></div>
           <div id="list-heading" class="list-heading">RECENT CONVERSATIONS</div>
           <div id="items-list" class="items-list"><div class="empty-state">Loading your conversations…</div></div>
           <div class="add-friend-box"><div><b>Find your people</b><small>Add a friend by their PrimeTalk handle.</small></div><button id="find-friend-btn">＋ Add</button></div>
