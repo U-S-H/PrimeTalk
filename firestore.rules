@@ -137,6 +137,7 @@ service cloud.firestore {
         && directChatAllowed(resource.data)
         && (
           (request.resource.data.members == resource.data.members
+            && (resource.data.isGroup != true || request.auth.uid in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins))
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','groupPhoto','announcementsOnly','updatedAt','lastMessage','lastRead','typing','typingAt']))
           || (resource.data.isGroup == true
             && request.auth.uid in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins)
