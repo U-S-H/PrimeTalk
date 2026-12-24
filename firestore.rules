@@ -226,12 +226,29 @@ service cloud.firestore {
             && request.resource.data.audioDataUrl.size() <= 650000)
           || (request.resource.data.type == 'image'
             && request.resource.data.imageDataUrl is string
-            && request.resource.data.imageDataUrl.size() <= 450000));
+            && request.resource.data.imageDataUrl.size() <= 450000)
+          || (request.resource.data.type == 'poll'
+            && request.resource.data.poll is map
+            && request.resource.data.poll.question is string
+            && request.resource.data.poll.question.size() > 0
+            && request.resource.data.poll.question.size() <= 180
+            && request.resource.data.poll.options is list
+            && request.resource.data.poll.options.size() >= 2
+            && request.resource.data.poll.options.size() <= 6
+            && request.resource.data.poll.votes is map);
         allow update: if isChatMember(chatId) && directChatAllowed(get(/databases/$(database)/documents/chats/$(chatId)).data)
           && ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
             && request.resource.data.reactions is map
             && request.resource.data.reactions.keys().hasOnly(get(/databases/$(database)/documents/chats/$(chatId)).data.members)
             && request.resource.data.reactions[request.auth.uid] in ['❤️','😂','👍','😮','😢','🔥'])
+          || (resource.data.type == 'poll'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['poll'])
+            && request.resource.data.poll.question == resource.data.poll.question
+            && request.resource.data.poll.options == resource.data.poll.options
+            && request.resource.data.poll.votes is map
+            && request.resource.data.poll.votes.diff(resource.data.poll.votes).affectedKeys().hasOnly([request.auth.uid])
+            && request.resource.data.poll.votes[request.auth.uid] is string
+            && request.resource.data.poll.votes[request.auth.uid] in ['0','1','2','3','4','5'])
           || (resource.data.senderId == request.auth.uid
             && resource.data.type == 'text'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text','edited'])
