@@ -72,7 +72,7 @@ function showCallScreen(name, state, isIncoming = false, photo = "") {
   $("call-state").textContent = state;
   $("call-detail").textContent = isIncoming ? "Incoming call" : "Connecting securely";
   $("answer-call").classList.toggle("hidden", !isIncoming);
-  $("end-call").textContent = isIncoming ? "Decline" : "End call";
+  $("end-call").textContent = isIncoming ? "Decline" : "Cancel call";
   if (isIncoming && navigator.vibrate) navigator.vibrate([350, 180, 350, 180, 600]);
 }
 function hideCallScreen() { $("call-overlay")?.classList.add("hidden"); }
@@ -263,6 +263,7 @@ async function startCall(kind) {
         await peer.setRemoteDescription(new RTCSessionDescription(data.answer));
         await applyQueuedCandidates();
         enableControls();
+        $("end-call").textContent = "End call";
         $("call-state").textContent = callType.toUpperCase() + " CALL · CONNECTING";
         $("call-detail").textContent = "Connecting audio and video…";
       }
