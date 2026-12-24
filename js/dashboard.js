@@ -656,8 +656,9 @@ async function openGroupInfo(chatId,data){
   $("#group-save-settings-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
   $("#group-rename-btn").classList.add("hidden");
 
-  $("#group-add-input").disabled=!admins.includes(currentUser.uid);
-  $("#group-add-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
+  $("#group-add-input").disabled=false;
+  $("#group-add-btn").classList.remove("hidden");
+  $("#group-add-input").placeholder=admins.includes(currentUser.uid)?"Search people to add by name or @username":"As a member, you can also invite people";
   $("#group-member-list").innerHTML="";
   members.forEach(uid=>{
     const row=document.createElement("div");row.className="group-member-row";
@@ -750,7 +751,7 @@ function renderSelectedGroupPeople(){
 }
 async function addGroupMembers(){
   if(!groupInfoContext||!groupMemberSelections.size)return;const {chatId,data}=groupInfoContext;
-  if(!(data.admins||[data.createdBy]).includes(currentUser.uid))return;
+  if(!(data.members||[]).includes(currentUser.uid))return;
   try{
     const members=[...(data.members||[])],memberNames={...(data.memberNames||{})};
     groupMemberSelections.forEach((p,uid)=>{if(!members.includes(uid)){members.push(uid);memberNames[uid]=p.displayName||p.handle||"Member";}});
