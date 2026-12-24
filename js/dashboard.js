@@ -14,7 +14,7 @@ const profileCache = new Map();
 const REACTIONS = ["❤️","😂","👍","😮","😢","🔥"];
 function withStartupTimeout(task,ms,label){return Promise.race([Promise.resolve(task),new Promise((_,reject)=>setTimeout(()=>reject(new Error(label+" timed out. Check your internet connection and Firestore setup.")),ms))]);}
 let startupAuthResolved=false;
-const startupFailsafe=setTimeout(()=>{if(startupAuthResolved)return;const loader=$("#app-loader");if(!loader)return;const note=loader.querySelector(".loader-status");if(note)note.textContent="Still connecting to PrimeTalk…";let retry=loader.querySelector(".loader-retry");if(!retry){retry=document.createElement("button");retry.className="loader-retry";retry.type="button";retry.textContent="Retry connection";retry.addEventListener("click",()=>location.reload());loader.appendChild(retry);}},15000);
+const startupFailsafe=setTimeout(()=>{if(startupAuthResolved)return;const loader=$("#app-loader");if(!loader)return;const note=loader.querySelector(".loader-status");if(note)note.textContent="Could not verify your session. Please sign in again.";let retry=loader.querySelector(".loader-retry");if(!retry){retry=document.createElement("button");retry.className="loader-retry";retry.type="button";retry.textContent="Back to sign in";retry.addEventListener("click",()=>location.replace("./"));loader.appendChild(retry);}},12000);
 const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast");
 let currentUser = null, myProfile = null, activeView = "chats", activeChatId = null;
 let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [];
@@ -919,6 +919,9 @@ onAuthStateChanged(auth,async user=>{
   startupAuthResolved=true;clearTimeout(startupFailsafe);
   if(!user){window.location.href="./";return;}
   currentUser=user;
+  initAppBackNavigation();
+  showView("chats");
+  requestAnimationFrame(()=>document.body.classList.add("app-ready"));
   try{
     const profileRef=doc(db,"publicProfiles",user.uid);
     let profileSnap=await withStartupTimeout(getDoc(profileRef),12000,"Profile loading");
@@ -937,8 +940,5 @@ onAuthStateChanged(auth,async user=>{
     window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
     initCallFeatures(rtdb,user);
     await withStartupTimeout(handleGroupInviteLink(),7000,"Group invite check");
-    initAppBackNavigation();
-    showView("chats");
-    requestAnimationFrame(()=>document.body.classList.add("app-ready"));
-  }catch(err){console.error("PrimeTalk startup failed:",err);showEmpty("Could not finish loading: "+err.message+" Please check your connection, then refresh.");document.body.classList.add("app-ready");}
-});
+  }catch(err){console.error("PrimeTalk profile setup issue:",err);toast("Some profile data could not load. Check your connection and refresh.");}
+},error=>{startupAuthResolved=true;clearTimeout(startupFailsafe);console.error("PrimeTalk auth observer failed:",error);const note=$("#app-loader .loader-status");if(note)note.textContent="Sign-in service unavailable. Check your connection.";document.body.classList.add("app-ready");showEmpty("PrimeTalk could not verify your sign-in session. Please return to sign in and try again.");});
