@@ -9,14 +9,16 @@ firebase.initializeApp({
   messagingSenderId: "948772771243",
   appId: "1:948772771243:web:1a2b49236bcf6958daaeee"
 });
-const messaging = firebase.messaging();
+let messaging = null;
+try { messaging = firebase.messaging(); }
+catch (error) { console.warn("PrimeTalk push messaging is unavailable in this browser:", error); }
 
 async function isChatMuted(chatId){
   if(!chatId)return false;
   try{return await new Promise(resolve=>{const req=indexedDB.open("PrimeTalkNotificationPrefs",1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("chatPrefs"))req.result.createObjectStore("chatPrefs",{keyPath:"chatId"});};req.onsuccess=()=>{const db=req.result;if(!db.objectStoreNames.contains("chatPrefs")){db.close();resolve(false);return;}const get=db.transaction("chatPrefs","readonly").objectStore("chatPrefs").get(chatId);get.onsuccess=()=>{const muted=get.result?.muted===true;db.close();resolve(muted);};get.onerror=()=>{db.close();resolve(false);};};req.onerror=()=>resolve(false);});}catch{return false;}
 }
 
-messaging.onBackgroundMessage(async payload => {
+if (messaging) messaging.onBackgroundMessage(async payload => {
   const data = payload.data || {};
   if (data.type !== "incoming_call" && await isChatMuted(data.chatId)) return;
   const isCall = data.type === "incoming_call";
@@ -56,7 +58,7 @@ self.addEventListener("notificationclick", event => {
 });
 
 const CACHE_PREFIX = "primetalk-shell-";
-const CACHE_NAME = "primetalk-shell-v28";
+const CACHE_NAME = "primetalk-shell-v29";
 const APP_SHELL = [
   "./",
   "./index.html",
