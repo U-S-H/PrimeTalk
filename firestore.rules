@@ -20,6 +20,13 @@ service cloud.firestore {
     }
 
     match /users/{uid} {
+      match /chatPrefs/{chatId} {
+        allow read, create, update: if isSelf(uid)
+          && request.resource.data.keys().hasOnly(['muted','updatedAt'])
+          && request.resource.data.muted is bool;
+        allow delete: if isSelf(uid);
+      }
+
       allow read: if isSelf(uid);
       allow create, update: if isSelf(uid) && request.resource.data.uid == uid;
       allow delete: if false;
@@ -133,7 +140,9 @@ service cloud.firestore {
       allow update: if signedIn()
         && request.auth.uid in get(/databases/$(database)/documents/chats/$(resource.data.chatId)).data.admins
         && request.resource.data.chatId == resource.data.chatId
-        && request.resource.data.inviteCode == code;
+        && request.resource.data.inviteCode == code
+        && request.resource.data.active is bool
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active','revokedAt']);
       allow delete: if false;
     }
 
@@ -157,6 +166,7 @@ service cloud.firestore {
           || (resource.data.isGroup == true
             && request.auth.uid in resource.data.members
             && request.resource.data.members is list
+            && resource.data.allowMembersToAdd != false
             && request.resource.data.members.size() > resource.data.members.size()
             && request.resource.data.members.size() <= 100
             && request.resource.data.members.hasAll(resource.data.members)
@@ -164,13 +174,15 @@ service cloud.firestore {
             && request.resource.data.admins == resource.data.admins)
           || (resource.data.isGroup == true
             && request.auth.uid in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','memberNames','admins','name','description','groupPhoto','announcementsOnly','inviteCode','groupOwnerUid','pinnedMessage','updatedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','memberNames','admins','name','description','groupPhoto','announcementsOnly','inviteCode','groupOwnerUid','pinnedMessage','allowMembersToAdd','allowMembersEditInfo','updatedAt'])
             && (request.resource.data.admins == null || (request.resource.data.admins is list && request.resource.data.admins.hasOnly(request.resource.data.members) && resource.data.createdBy in request.resource.data.admins))
             && (!('description' in request.resource.data) || request.resource.data.description is string && request.resource.data.description.size() <= 300)
             && (!('groupPhoto' in request.resource.data) || request.resource.data.groupPhoto is string && request.resource.data.groupPhoto.size() <= 330000)
             && (!('announcementsOnly' in request.resource.data) || request.resource.data.announcementsOnly is bool)
             && (!('inviteCode' in request.resource.data) || request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() <= 64)
             && (!('groupOwnerUid' in request.resource.data) || request.resource.data.groupOwnerUid in request.resource.data.members)
+            && (!('allowMembersToAdd' in request.resource.data) || request.resource.data.allowMembersToAdd is bool)
+            && (!('allowMembersEditInfo' in request.resource.data) || request.resource.data.allowMembersEditInfo is bool)
             && (!('pinnedMessage' in request.resource.data) || request.resource.data.pinnedMessage == null || request.resource.data.pinnedMessage is map)
             && request.resource.data.members is list
             && request.resource.data.members.size() >= 1
