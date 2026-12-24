@@ -5,6 +5,13 @@ import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs
 // Firebase Console → Project settings → Cloud Messaging → Web Push certificates.
 const VAPID_PUBLIC_KEY = "BDVHH8jd7E1j-_2v4ECUu6rqekbyS58p8mQnDVGmR9IlmQ2zKmYlFX9N1IlxHoSFgrGMuY-Jzlx8JSVXAeBsE-0";
 
+
+export async function cacheChatNotificationPreference(chatId,muted){
+  if(!("indexedDB" in globalThis))return;
+  const db=await new Promise((resolve,reject)=>{const req=indexedDB.open("PrimeTalkNotificationPrefs",1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("chatPrefs"))req.result.createObjectStore("chatPrefs",{keyPath:"chatId"});};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+  await new Promise((resolve,reject)=>{const tx=db.transaction("chatPrefs","readwrite");tx.objectStore("chatPrefs").put({chatId,muted:!!muted});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();
+}
+
 export async function enablePushNotifications(user, notify) {
   if (!("serviceWorker" in navigator) || !("Notification" in window)) throw new Error("This browser does not support web push notifications.");
   if (VAPID_PUBLIC_KEY.startsWith("PASTE_")) throw new Error("Add your Firebase Web Push VAPID public key in js/notifications.js first.");
