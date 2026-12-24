@@ -633,7 +633,15 @@ async function showProfile(uid) {
     const status=document.createElement("div");status.className="profile-view-status";status.textContent=p.status||"";
     const bio=document.createElement("p");bio.className="profile-view-bio";bio.textContent=p.bio||"No bio added yet.";
     root.append(cover,avatar,name,handle,status,bio);
-    $("#profile-view-add").style.display=uid===currentUser.uid?"none":"block";
+    const addButton=$("#profile-view-add");
+    addButton.style.display=uid===currentUser.uid?"none":"block";
+    addButton.disabled=uid===currentUser.uid;
+    addButton.textContent="Add friend";
+    if(uid!==currentUser.uid){
+      const relation=await getFriendRelation(uid);
+      addButton.textContent=relation.label;
+      addButton.disabled=relation.disabled;
+    }
     $("#profile-view-block").style.display=uid===currentUser.uid?"none":"block";
     feedback.textContent="";
     $("#view-profile-dialog").showModal();
@@ -648,6 +656,18 @@ async function blockProfile() {
     $("#profile-view-block").disabled=true;
   }catch(err){$("#profile-view-feedback").textContent="Could not block user: "+err.message;}
 }
+async function getFriendRelation(uid){
+  const [friendSnap,outgoingSnap,incomingSnap]=await Promise.all([
+    getDoc(doc(db,"users",currentUser.uid,"friends",uid)),
+    getDoc(doc(db,"friendRequests",currentUser.uid+"_"+uid)),
+    getDoc(doc(db,"friendRequests",uid+"_"+currentUser.uid))
+  ]);
+  if(friendSnap.exists())return {label:"Already friends",disabled:true};
+  if(outgoingSnap.exists()&&outgoingSnap.data().status==="pending")return {label:"Request sent",disabled:true};
+  if(incomingSnap.exists()&&incomingSnap.data().status==="pending")return {label:"Check requests",disabled:true};
+  return {label:"Add",disabled:false};
+}
+
 async function sendRequestToProfile(target) {
   const feedback=$("#friend-feedback"); feedback.classList.remove("error");
   try{
@@ -674,7 +694,7 @@ async function searchPeople() {
     const snap=await getDocs(q), profiles=snap.docs.map(d=>d.data()).filter(p=>p.uid!==currentUser.uid);profiles.forEach(p=>profileCache.set(p.uid,p));
     if(!profiles.length){feedback.textContent="No matching users found. Try another username.";return;}
     feedback.textContent=profiles.length+" user(s) found.";
-    profiles.forEach(p=>{
+    for(const p of profiles){
       const row=document.createElement("div"); row.className="people-result";
       const avatar=document.createElement("div"); avatar.className="people-result-avatar";
       if(p.photoURL){avatar.style.backgroundImage="url("+JSON.stringify(p.photoURL)+")";avatar.style.backgroundSize="cover";}
@@ -683,9 +703,14 @@ async function searchPeople() {
       const name=document.createElement("strong"); name.textContent=p.displayName||"PrimeTalk member";
       const handle=document.createElement("small"); handle.textContent="@"+p.handle+(p.bio?" · "+p.bio:"");
       meta.append(name,handle);
-      const actions=document.createElement("div");actions.className="people-result-actions";const view=document.createElement("button");view.type="button";view.className="row-action";view.textContent="View";view.addEventListener("click",()=>showProfile(p.uid));const add=document.createElement("button"); add.type="button"; add.className="row-action"; add.textContent="Add";add.addEventListener("click",()=>sendRequestToProfile(p));actions.append(view,add);
-      row.append(avatar,meta,actions); results.appendChild(row);
-    });
+      const actions=document.createElement("div");actions.className="people-result-actions";
+      const view=document.createElement("button");view.type="button";view.className="row-action";view.textContent="View";view.addEventListener("click",()=>showProfile(p.uid));
+      const add=document.createElement("button");add.type="button";add.className="row-action";
+      try{const relation=await getFriendRelation(p.uid);add.textContent=relation.label;add.disabled=relation.disabled;}
+      catch(err){add.textContent="Unavailable";add.disabled=true;console.warn("Could not check friend status:",err);}
+      add.addEventListener("click",async()=>{await sendRequestToProfile(p);const relation=await getFriendRelation(p.uid);add.textContent=relation.label;add.disabled=relation.disabled;});
+      actions.append(view,add);row.append(avatar,meta,actions);results.appendChild(row);
+    }
   }catch(err){feedback.textContent="Search failed: "+err.message;feedback.classList.add("error");}
 }
 
