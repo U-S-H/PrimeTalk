@@ -643,7 +643,7 @@ async function acceptRequest(requestId, fromUid) {
 
 let groupInfoContext=null;
 async function openGroupInfo(chatId,data){
-  groupInfoContext={chatId,data};
+  groupInfoContext={chatId,data};groupMemberSelections.clear();renderSelectedGroupPeople();$("#group-add-input").value="";$("#group-add-results").innerHTML="";
   const members=data.members||[],admins=data.admins||[data.createdBy];
   $("#group-info-title").textContent=data.name||"Group";
   $("#group-info-summary").textContent=members.length+" members · "+(admins.includes(currentUser.uid)?"You are an admin":"Group member");
@@ -671,16 +671,60 @@ async function saveGroupName(){
   const name=$("#group-rename-input").value.trim();if(!name)return;
   try{await updateDoc(doc(db,"chats",chatId),{name,updatedAt:serverTimestamp()});toast("Group name updated.");$("#group-info-dialog").close();await openChat(chatId,{...data,name});}catch(e){$("#group-info-feedback").textContent=e.message;}
 }
+const groupMemberSelections=new Map();
+let groupSearchTimer=null;
+async function searchGroupPeople(term){
+  const results=$("#group-add-results");results.innerHTML="";
+  if(!groupInfoContext||term.trim().length<2)return;
+  const q=term.trim(),isHandle=q.startsWith("@"),value=q.replace(/^@/,"");
+  if(!value)return;
+  try{
+    let snaps=[];
+    if(isHandle){
+      snaps=[await getDocs(query(collection(db,"publicProfiles"),orderBy("handle"),startAt(value.toLowerCase()),endAt(value.toLowerCase()+"\\uf8ff"),limit(12)))];
+    }else{
+      snaps=await Promise.all([
+        getDocs(query(collection(db,"publicProfiles"),orderBy("displayName"),startAt(value),endAt(value+"\\uf8ff"),limit(10))),
+        getDocs(query(collection(db,"publicProfiles"),orderBy("handle"),startAt(value.toLowerCase()),endAt(value.toLowerCase()+"\\uf8ff"),limit(10)))
+      ]);
+    }
+    const seen=new Set(),people=snaps.flatMap(s=>s.docs.map(d=>d.data())).filter(p=>p.uid&&p.uid!==currentUser.uid&&!seen.has(p.uid)&&seen.add(p.uid)&&!(groupInfoContext.data.members||[]).includes(p.uid));
+    people.forEach(p=>profileCache.set(p.uid,p));
+    if(!people.length){results.textContent="No people found. Try another name or username.";return;}
+    people.forEach(p=>{
+      const row=document.createElement("button");row.type="button";row.className="group-search-result";
+      const avatar=document.createElement("img");avatar.src=p.photoURL||"assets/default-avatar.png";avatar.alt="";
+      const info=document.createElement("span");info.className="group-search-person";
+      const name=document.createElement("strong");name.textContent=p.displayName||"PrimeTalk member";
+      const handle=document.createElement("small");handle.textContent="@"+(p.handle||"");
+      info.append(name,handle);
+      const add=document.createElement("span");add.className="group-search-add";add.textContent=groupMemberSelections.has(p.uid)?"✓":"＋";
+      row.append(avatar,info,add);
+      row.addEventListener("click",()=>{if(groupMemberSelections.has(p.uid))groupMemberSelections.delete(p.uid);else groupMemberSelections.set(p.uid,p);renderSelectedGroupPeople();searchGroupPeople($("#group-add-input").value);});
+      results.appendChild(row);
+    });
+  }catch(e){$("#group-info-feedback").textContent="Search failed: "+e.message;}
+}
+function renderSelectedGroupPeople(){
+  const box=$("#group-selected-members");box.innerHTML="";
+  groupMemberSelections.forEach((p,uid)=>{
+    const chip=document.createElement("button");chip.type="button";chip.className="group-selected-chip";chip.textContent=(p.displayName||p.handle||"Member")+" ×";
+    chip.addEventListener("click",()=>{groupMemberSelections.delete(uid);renderSelectedGroupPeople();searchGroupPeople($("#group-add-input").value);});
+    box.appendChild(chip);
+  });
+  $("#group-add-btn").textContent=groupMemberSelections.size?"Add "+groupMemberSelections.size+" selected":"Add selected members";
+  $("#group-add-btn").disabled=!groupMemberSelections.size;
+}
 async function addGroupMembers(){
-  if(!groupInfoContext)return;const {chatId,data}=groupInfoContext;
+  if(!groupInfoContext||!groupMemberSelections.size)return;const {chatId,data}=groupInfoContext;
   if(!(data.admins||[data.createdBy]).includes(currentUser.uid))return;
   try{
     const members=[...(data.members||[])],memberNames={...(data.memberNames||{})};
-    const handles=$("#group-add-input").value.split(",").map(x=>x.trim().replace(/^@/,"").toLowerCase()).filter(Boolean);
-    for(const handle of handles){const found=await getDocs(query(collection(db,"publicProfiles"),where("handle","==",handle),limit(1)));if(found.empty)throw new Error("Could not find @"+handle);const uid=found.docs[0].data().uid;if(!members.includes(uid)){members.push(uid);memberNames[uid]=found.docs[0].data().displayName||"Member";}}
+    groupMemberSelections.forEach((p,uid)=>{if(!members.includes(uid)){members.push(uid);memberNames[uid]=p.displayName||p.handle||"Member";}});
     if(members.length>100)throw new Error("Groups can have up to 100 members.");
     await updateDoc(doc(db,"chats",chatId),{members,memberNames,updatedAt:serverTimestamp()});
-    toast("Members added.");$("#group-add-input").value="";await openGroupInfo(chatId,{...data,members,memberNames});
+    groupMemberSelections.clear();renderSelectedGroupPeople();$("#group-add-input").value="";$("#group-add-results").innerHTML="";
+    toast("Members added.");await openGroupInfo(chatId,{...data,members,memberNames});
   }catch(e){$("#group-info-feedback").textContent=e.message;}
 }
 async function removeGroupMember(uid){
@@ -735,6 +779,7 @@ $("#create-group-btn").addEventListener("click",createGroup);
 $("#close-group-info").addEventListener("click",()=>$("#group-info-dialog").close());
 $("#group-rename-btn").addEventListener("click",saveGroupName);
 $("#group-add-btn").addEventListener("click",addGroupMembers);
+$("#group-add-input").addEventListener("input",()=>{clearTimeout(groupSearchTimer);groupSearchTimer=setTimeout(()=>searchGroupPeople($("#group-add-input").value),220);});
 $("#group-leave-btn").addEventListener("click",leaveGroup);
 $("#search-input").addEventListener("input",e=>{
   const term=e.target.value.trim().toLowerCase();
