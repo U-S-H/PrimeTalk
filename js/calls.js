@@ -4,18 +4,11 @@ import {
   onSnapshot, query, where, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
-// PrimeTalk 1-to-1 calling: one call document + two ICE candidate subcollections.
 const PUSH_URL = "https://primetalk-call-push.nazimkhan01123.workers.dev";
 const RTC_CONFIG = {
   iceServers: [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" }
-    // Production mobile/NAT networks ke liye yahan apna TURN server add karein:
-    // {
-    //   urls: "turn:YOUR_TURN_HOST:3478",
-    //   username: "YOUR_TURN_USERNAME",
-    //   credential: "YOUR_TURN_PASSWORD"
-    // }
   ]
 };
 
@@ -25,9 +18,8 @@ let db, myUid, selectedChat = null;
 let callRef = null, peer = null, localMedia = null, remoteMedia = null;
 let callType = "audio", incoming = false, answering = false, muted = false, cameraDisabled = false, callRole = "none";
 let callUnsubscribe = null, candidateUnsubscribe = null, incomingUnsubscribe = null;
-let queuedCandidates = [], ringInterval = null, ringAudio = null, noAnswerTimer = null, startedAt = 0;
+let queuedCandidates = [], ringInterval = null, ringAudio = null, ringToken = 0, noAnswerTimer = null, startedAt = 0;
 
-// Fixes: prevent re-ringing dismissed calls and guard async media/WebRTC races
 let callSessionId = 0;
 const dismissedCallIds = new Set();
 
@@ -96,7 +88,9 @@ function showCallScreen(name, state, isIncoming = false, photo = "") {
   $("answer-call").classList.toggle("hidden", !showAnswer);
   if (!showAnswer) $("answer-call").disabled = false;
   $("end-call").textContent = isIncoming ? "Decline" : "Cancel call";
-  if (isIncoming && navigator.vibrate) navigator.vibrate([350, 180, 350, 180, 600]);
+  if (isIncoming && navigator.vibrate) {
+    try { navigator.vibrate([350, 180, 350, 180, 600]); } catch {}
+  }
 }
 
 function hideCallScreen() {
@@ -107,31 +101,52 @@ function hideCallScreen() {
 }
 
 function stopRing() {
-  if (ringInterval) clearInterval(ringInterval);
-  ringInterval = null;
-  try { ringAudio?.close(); } catch {}
+  ringToken++;
+  if (ringInterval) {
+    clearInterval(ringInterval);
+    ringInterval = null;
+  }
+  if (navigator.vibrate) {
+    try { navigator.vibrate(0); } catch {}
+  }
+  const ctx = ringAudio;
   ringAudio = null;
+  if (ctx) {
+    try {
+      if (ctx.state !== "closed") ctx.close().catch(() => {});
+    } catch {}
+  }
 }
 
 function ring() {
   stopRing();
+  const token = ringToken;
   try {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) return;
-    ringAudio = new AudioContext();
+    const ctx = new AudioContext();
+    ringAudio = ctx;
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+
     const beep = () => {
-      if (!ringAudio || ringAudio.state !== "running") return;
-      const oscillator = ringAudio.createOscillator();
-      const gain = ringAudio.createGain();
+      if (token !== ringToken || ringAudio !== ctx || ctx.state === "closed") return;
+      if (ctx.state === "suspended") ctx.resume().catch(() => {});
+      const oscillator = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const now = ctx.currentTime;
       oscillator.frequency.value = 740;
-      gain.gain.setValueAtTime(0.0001, ringAudio.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.1, ringAudio.currentTime + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, ringAudio.currentTime + 0.32);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(0.1, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
       oscillator.connect(gain);
-      gain.connect(ringAudio.destination);
-      oscillator.start();
-      oscillator.stop(ringAudio.currentTime + 0.33);
+      gain.connect(ctx.destination);
+      oscillator.start(now);
+      oscillator.stop(now + 0.33);
+      oscillator.onended = () => {
+        try { oscillator.disconnect(); gain.disconnect(); } catch {}
+      };
     };
+
     beep();
     ringInterval = setInterval(beep, 1300);
   } catch (error) {
@@ -449,13 +464,13 @@ async function answerCall() {
 
 async function endCall(notify = false, reason = "ended") {
   callSessionId++;
+  stopRing();
+  clearTimeout(noAnswerTimer);
   const ref = callRef;
   if (ref?.id) dismissedCallIds.add(ref.id);
   const duration = startedAt ? Math.max(0, Math.round((Date.now() - startedAt) / 1000)) : 0;
   callRef = null;
   stopSubscriptions();
-  stopRing();
-  clearTimeout(noAnswerTimer);
 
   if (notify && ref) {
     try {
@@ -563,7 +578,7 @@ export function initCallFeatures(firestore, user) {
   incomingUnsubscribe = onSnapshot(incomingCalls, handleIncomingSnapshot, error => {
     console.error("Incoming call query:", error);
     window.dispatchEvent(new CustomEvent("primetalk-toast", {
-      detail: "Incoming calls could not load. Check Firestore access and try again."
+      detail: `Incoming calls error (${error.code || "query"}): ${error.message}`
     }));
   });
 }
