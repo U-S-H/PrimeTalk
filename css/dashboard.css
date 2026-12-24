@@ -537,3 +537,15 @@ body{
 .shared-media-panel{position:relative;z-index:2;padding:12px;border-bottom:1px solid #ffffff18;background:#0b1728}.shared-media-panel>strong{display:block;margin-bottom:9px}.shared-media-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;max-height:190px;overflow:auto}.shared-media-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer}.pinned-message-banner{display:block;width:100%;padding:10px 14px;border:0;border-bottom:1px solid #ffffff15;background:#132a46;color:#cde5ff;text-align:left;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.group-member-row button{font-size:10px}.group-member-row button:nth-last-child(2){border-color:#4276b4;background:#142b48;color:#cce5ff}
 
 .group-notification-settings{display:grid;gap:7px;margin:12px 0;padding:12px;border:1px solid #ffffff18;border-radius:12px;background:#ffffff06}.group-notification-settings small{color:#9bb0ca;font-size:11px}
+
+
+/* Startup attribution and connection recovery */
+.app-loader{background:radial-gradient(ellipse at 20% 25%,rgba(255,42,75,.12),transparent 38%),radial-gradient(ellipse at 80% 75%,rgba(42,112,255,.18),transparent 42%),#070b16}
+.app-loader .loader-mark{background:linear-gradient(145deg,#ff627c 0%,#528cff 100%);color:#fff;box-shadow:0 0 0 8px rgba(82,140,255,.09),0 0 34px rgba(255,66,102,.22),0 12px 38px #0007}
+.app-loader .loader-track span{background:linear-gradient(90deg,#ff526f,#548cff,#ff526f)}
+.app-loader .loader-credit{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:15px;padding:12px 22px;border:1px solid rgba(125,158,220,.18);border-radius:14px;background:rgba(10,18,34,.58);box-shadow:0 10px 34px #0004;backdrop-filter:blur(12px)}
+.app-loader .loader-credit span{font-size:8px;font-weight:800;letter-spacing:2.6px;color:#8295b7}
+.app-loader .loader-credit strong{font-size:13px;font-weight:800;letter-spacing:.2px;color:#eef4ff}
+.app-loader .loader-credit i{font-style:normal;background:linear-gradient(90deg,#ff7188,#76aaff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.app-loader .loader-retry{margin-top:4px;padding:10px 17px;border:1px solid rgba(112,158,255,.35);border-radius:10px;background:linear-gradient(100deg,rgba(255,67,99,.16),rgba(64,123,255,.2));color:#f3f7ff;font:700 11px "DM Sans",system-ui,sans-serif;cursor:pointer}
+.app-loader .loader-retry:hover{border-color:#75a9ff;box-shadow:0 0 20px rgba(77,139,255,.2)}
