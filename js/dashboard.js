@@ -432,7 +432,7 @@ async function openChat(chatId, data, fromPop = false) {
   chatSearch.addEventListener("keydown",event=>{
     if(event.key==="Escape"){chatSearch.value="";chatSearch.dispatchEvent(new Event("input"));chatSearch.classList.add("hidden");}
   });
-  if(otherUid) stopPresence=onSnapshot(doc(db,"presence",otherUid),async snap=>{const p=snap.data(),el=$("#chat-presence");if(!el)return;const profile=await getDoc(doc(db,"publicProfiles",otherUid));const visible=profile.exists()?profile.data().showLastSeen!==false:true;const lastSeen=p?.lastSeen?.toDate?p.lastSeen.toDate():null;const fresh=!!lastSeen&&(Date.now()-lastSeen.getTime()<120000);el.textContent=p?.state==="online"&&fresh?"● Online":visible&&lastSeen?"Last seen "+lastSeen.toLocaleString():"Offline";});
+  if(otherUid) stopPresence=onSnapshot(doc(db,"presence",otherUid),async snap=>{const p=snap.data(),el=$("#chat-presence");if(!el)return;const profile=await getDoc(doc(db,"publicProfiles",otherUid));const visible=profile.exists()?profile.data().showLastSeen!==false:true;const lastSeen=p?.lastSeen?.toDate?p.lastSeen.toDate():null;const fresh=!!lastSeen&&(Date.now()-lastSeen.getTime()<120000);const online=p?.state==="online"&&fresh;el.innerHTML=online?'<span class="presence-status-dot is-online" aria-hidden="true"></span><span>Online</span>':visible&&lastSeen?"Last seen "+lastSeen.toLocaleString():"Offline";});
   const q=query(collection(db,"chats",chatId,"messages"),orderBy("createdAt","asc"),limit(100));
   const messageProfiles=new Map();
   stopMessages=onSnapshot(q,async snap=>{
