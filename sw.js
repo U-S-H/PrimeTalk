@@ -10,8 +10,15 @@ firebase.initializeApp({
   appId: "1:948772771243:web:1a2b49236bcf6958daaeee"
 });
 const messaging = firebase.messaging();
-messaging.onBackgroundMessage(payload => {
+
+async function isChatMuted(chatId){
+  if(!chatId)return false;
+  try{return await new Promise(resolve=>{const req=indexedDB.open("PrimeTalkNotificationPrefs",1);req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains("chatPrefs"))req.result.createObjectStore("chatPrefs",{keyPath:"chatId"});};req.onsuccess=()=>{const db=req.result;if(!db.objectStoreNames.contains("chatPrefs")){db.close();resolve(false);return;}const get=db.transaction("chatPrefs","readonly").objectStore("chatPrefs").get(chatId);get.onsuccess=()=>{const muted=get.result?.muted===true;db.close();resolve(muted);};get.onerror=()=>{db.close();resolve(false);};};req.onerror=()=>resolve(false);});}catch{return false;}
+}
+
+messaging.onBackgroundMessage(async payload => {
   const data = payload.data || {};
+  if (data.type !== "incoming_call" && await isChatMuted(data.chatId)) return;
   const isCall = data.type === "incoming_call";
   const title = payload.notification?.title || data.title || "New message on PrimeTalk";
   const options = {
