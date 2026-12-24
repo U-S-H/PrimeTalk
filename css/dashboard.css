@@ -361,3 +361,33 @@ body.app-ready .app-loader{opacity:0;visibility:hidden;pointer-events:none}
  .reply-preview{margin:0 8px;padding:9px 11px;border-radius:12px 12px 0 0}
 }
 @media(prefers-reduced-motion:reduce){.messages{scroll-behavior:auto}.message{transition:none}}
+
+
+/* WhatsApp-style message long-press interaction */
+.message-actions{display:none!important}
+.message.context-active .message-body{outline:2px solid #75c8ff;outline-offset:3px;filter:brightness(1.12)}
+.message-context-menu{
+  position:fixed;z-index:12000;left:50%;top:50%;bottom:auto;right:auto;
+  display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 28px));
+  max-width:calc(100vw - 28px);padding:14px;border:1px solid #34536c;
+  border-radius:20px;background:rgba(13,25,41,.97);color:#f3f8ff;
+  box-shadow:0 24px 80px #000b;backdrop-filter:blur(22px);
+  transform:translate(-50%,-50%);animation:ptMessageMenuIn .16s ease-out
+}
+.message-menu-heading{display:flex;align-items:center;justify-content:space-between;padding:0 2px;color:#a8c4df;font-size:11px;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
+.message-menu-close{width:30px;height:30px;border:0;border-radius:50%;background:#ffffff12;color:#eaf4ff;font-size:20px}
+.message-menu-reactions{display:flex;align-items:center;justify-content:space-between;gap:3px;padding:8px 5px;border:1px solid #ffffff14;border-radius:15px;background:#ffffff08}
+.message-menu-reactions button{width:42px;height:42px;display:grid;place-items:center;border:0;border-radius:12px;background:transparent;font-size:25px;transition:transform .14s,background .14s}
+.message-menu-reactions button:active{transform:scale(1.2);background:#ffffff19}
+.message-menu-action{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:9px 12px;border:1px solid #ffffff0d;border-radius:12px;background:#ffffff08;color:#eef6ff;text-align:left;font:600 13px inherit}
+.message-menu-action:hover{background:#ffffff16}
+.message-menu-action-icon{width:25px;display:grid;place-items:center;color:#8bd9f2;font-size:17px}
+@keyframes ptMessageMenuIn{from{opacity:0;transform:translate(-50%,-47%) scale(.98)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@media(max-width:680px){
+ .message-context-menu{left:10px;right:10px;top:auto;bottom:calc(12px + env(safe-area-inset-bottom));width:auto;max-width:none;max-height:min(72dvh,560px);overflow:auto;padding:13px;border-radius:22px;transform:none;animation:ptMessageSheetIn .18s ease-out}
+ .message-menu-reactions{justify-content:space-around;padding:7px 3px}
+ .message-menu-reactions button{width:clamp(36px,11vw,44px);height:42px;font-size:24px}
+ .message-menu-action{min-height:46px;font-size:14px}
+}
+@keyframes ptMessageSheetIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.message-context-menu,.message-menu-reactions button{animation:none;transition:none}}
