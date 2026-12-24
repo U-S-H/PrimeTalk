@@ -112,3 +112,22 @@ body{
 .primary-btn{box-shadow:0 0 18px rgba(63,174,255,.22),0 8px 25px #278de033}
 @keyframes primeLandingAurora{0%{background-position:0% 10%}50%{background-position:100% 65%}100%{background-position:20% 100%}}
 @media(prefers-reduced-motion:reduce){body{animation:none;background-position:center}}
+
+
+/* Dark red + blue neon landing ambience */
+body{
+ background-color:#05070d;
+ background-image:
+  radial-gradient(ellipse at 14% 20%,rgba(255,35,65,.085),transparent 36%),
+  radial-gradient(ellipse at 86% 18%,rgba(35,105,255,.11),transparent 36%),
+  radial-gradient(ellipse at 78% 88%,rgba(255,35,65,.05),transparent 34%),
+  radial-gradient(ellipse at 18% 84%,rgba(35,105,255,.07),transparent 38%),
+  linear-gradient(135deg,#05070d 0%,#080d19 52%,#090810 100%);
+ background-size:180% 180%;
+ animation:primeLandingRedBlue 36s ease-in-out infinite alternate;
+}
+.auth-card{box-shadow:0 28px 90px #0008,0 0 26px rgba(35,105,255,.07),0 0 22px rgba(255,35,65,.045);border-color:rgba(105,130,190,.18)}
+.brand-mark,.mini-logo{box-shadow:0 0 11px rgba(35,105,255,.25),0 0 20px rgba(255,35,65,.10),0 8px 24px rgba(39,100,224,.14)}
+.primary-btn{box-shadow:0 0 13px rgba(35,105,255,.16),0 0 14px rgba(255,35,65,.045),0 8px 25px rgba(20,50,100,.16)}
+@keyframes primeLandingRedBlue{0%{background-position:0% 15%}50%{background-position:100% 60%}100%{background-position:20% 100%}}
+@media(prefers-reduced-motion:reduce){body{animation:none;background-position:center}}
