@@ -16,7 +16,7 @@ const $ = id => document.getElementById(id);
 
 let db, myUid, selectedChat = null;
 let callRef = null, peer = null, localMedia = null, remoteMedia = null;
-let callType = "audio", incoming = false, answering = false, muted = false, cameraDisabled = false;
+let callType = "audio", incoming = false, answering = false, muted = false, cameraDisabled = false, callRole = "none";
 let callUnsubscribe = null, candidateUnsubscribe = null, incomingUnsubscribe = null;
 let queuedCandidates = [], ringInterval = null, ringAudio = null, noAnswerTimer = null, startedAt = 0;
 
@@ -71,7 +71,7 @@ function showCallScreen(name, state, isIncoming = false, photo = "") {
   avatar.classList.toggle("has-photo", Boolean(photo));
   $("call-state").textContent = state;
   $("call-detail").textContent = isIncoming ? "Incoming call" : "Connecting securely";
-  $("answer-call").classList.toggle("hidden", !isIncoming);
+  $("answer-call").classList.toggle("hidden", !(isIncoming && callRole === "callee" && callRef));
   $("end-call").textContent = isIncoming ? "Decline" : "Cancel call";
   if (isIncoming && navigator.vibrate) navigator.vibrate([350, 180, 350, 180, 600]);
 }
@@ -218,8 +218,16 @@ async function startCall(kind) {
   if (callRef) return alert("A call is already active.");
   callType = kind === "video" ? "video" : "audio";
   incoming = false;
-  const otherUid = selectedChat.otherUid;
   try {
+    // Re-read the chat from Firestore; never trust a stale/incorrect chat partner UID.
+    const chatSnapshot = await getDoc(doc(db, "chats", selectedChat.chatId));
+    if (!chatSnapshot.exists()) throw new Error("This conversation no longer exists.");
+    const members = chatSnapshot.data().members || [];
+    if (!members.includes(myUid) || members.length !== 2) throw new Error("This is not a valid one-to-one conversation.");
+    const otherUid = members.find(uid => uid !== myUid);
+    if (!otherUid || otherUid === myUid) throw new Error("The recipient could not be verified.");
+    selectedChat.otherUid = otherUid;
+    callRole = "caller";
     showCallScreen(selectedChat.name, callType.toUpperCase() + " CALL · RINGING");
     $("call-detail").textContent = "Waiting for the other person to answer…";
     ring();
@@ -363,6 +371,7 @@ async function endCall(notify = false, reason = "ended") {
   $("answer-call")?.removeAttribute("disabled");
   hideCallScreen();
   incoming = false;
+  callRole = "none";
   startedAt = 0;
 }
 
