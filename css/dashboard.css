@@ -629,3 +629,8 @@ body{
   .main-panel { min-width: 0; }
   .content-grid { height: calc(100dvh - 130px); min-height: 480px; }
 }
+
+/* Live online/offline presence indicator on direct chats and friend avatars */
+.person-avatar{position:relative}
+.presence-dot{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border:2px solid #0d1728;border-radius:50%;background:#64748b;box-shadow:0 0 0 1px #64748b22}
+.presence-dot.is-online{background:#35d58a;box-shadow:0 0 0 2px #35d58a33,0 0 10px #35d58a88}
