@@ -665,6 +665,22 @@ async function ensureGroupInvite(chatId,data){
   if(data.inviteCode)return data.inviteCode;
   const code=makeGroupInviteCode();await updateDoc(doc(db,"chats",chatId),{inviteCode:code,updatedAt:serverTimestamp()});await setDoc(doc(db,"groupInvites",code),{chatId,inviteCode:code,active:true,createdBy:currentUser.uid,createdAt:serverTimestamp()});return code;
 }
+async function revokeGroupInvite(chatId,data){
+  if(!(data.admins||[data.createdBy]).includes(currentUser.uid)||!data.inviteCode)return;
+  if(!confirm("Revoke this invite link? Anyone with the old link will no longer be able to request access."))return;
+  try{await updateDoc(doc(db,"groupInvites",data.inviteCode),{active:false,revokedAt:serverTimestamp()});await updateDoc(doc(db,"chats",chatId),{inviteCode:deleteField(),updatedAt:serverTimestamp()});toast("Invite link revoked.");await openGroupInfo(chatId,{...data,inviteCode:null});}
+  catch(e){$("#group-info-feedback").textContent=e.message;}
+}
+async function saveGroupMutePreference(chatId,muted){
+  const ref=doc(db,"users",currentUser.uid,"chatPrefs",chatId);
+  await setDoc(ref,{muted,updatedAt:serverTimestamp()},{merge:true});
+  $("#group-mute-state").textContent=muted?"Group notifications are muted on this account.":"Notifications are on for this group.";
+  $("#group-mute-toggle").textContent=muted?"Unmute group notifications":"Mute group notifications";
+}
+async function loadGroupMutePreference(chatId){
+  try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chatPrefs",chatId)),muted=snap.exists()&&snap.data().muted===true;$("#group-mute-state").textContent=muted?"Group notifications are muted on this account.":"Notifications are on for this group.";$("#group-mute-toggle").textContent=muted?"Unmute group notifications":"Mute group notifications";}
+  catch(e){$("#group-mute-state").textContent="Could not load notification preference.";}
+}
 async function renderGroupInvite(chatId,data){
   const root=$("#group-invite-panel");if(!root)return;
   root.innerHTML="<p class='modal-copy'>Create a private invite link or QR code. People who open it can request to join; an admin must approve.</p><button type='button' class='new-btn wide' id='make-group-invite'>Generate invite link & QR</button><div id='group-invite-output'></div><div class='group-join-requests' id='group-join-requests'></div>";
@@ -678,9 +694,10 @@ async function renderGroupInvite(chatId,data){
       const qr=document.createElement("img");qr.alt="Group invite QR code";qr.className="group-invite-qr";qr.src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data="+encodeURIComponent(url);
       out.append(link,copy,qr);
       await loadGroupJoinRequests(chatId,data);
+      const revoke=document.createElement("button");revoke.type="button";revoke.className="group-leave-btn";revoke.textContent="Revoke invite link";revoke.onclick=()=>revokeGroupInvite(chatId,data);out.appendChild(revoke);
     }catch(e){$("#group-info-feedback").textContent=e.message;}finally{button.disabled=false;}
   });
-  if(data.inviteCode) {const out=$("#group-invite-output"),url=groupInviteUrl(chatId,data.inviteCode),link=document.createElement("input");link.readOnly=true;link.value=url;link.className="group-invite-link";const copy=document.createElement("button");copy.type="button";copy.className="new-btn wide";copy.textContent="Copy invite link";copy.onclick=()=>navigator.clipboard.writeText(url).then(()=>toast("Invite link copied."),()=>toast("Clipboard unavailable."));const qr=document.createElement("img");qr.alt="Group invite QR code";qr.className="group-invite-qr";qr.src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data="+encodeURIComponent(url);out.append(link,copy,qr);await loadGroupJoinRequests(chatId,data);}
+  if(data.inviteCode) {const out=$("#group-invite-output"),url=groupInviteUrl(chatId,data.inviteCode),link=document.createElement("input");link.readOnly=true;link.value=url;link.className="group-invite-link";const copy=document.createElement("button");copy.type="button";copy.className="new-btn wide";copy.textContent="Copy invite link";copy.onclick=()=>navigator.clipboard.writeText(url).then(()=>toast("Invite link copied."),()=>toast("Clipboard unavailable."));const qr=document.createElement("img");qr.alt="Group invite QR code";qr.className="group-invite-qr";qr.src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data="+encodeURIComponent(url);out.append(link,copy,qr);const revoke=document.createElement("button");revoke.type="button";revoke.className="group-leave-btn";revoke.textContent="Revoke invite link";revoke.onclick=()=>revokeGroupInvite(chatId,data);out.appendChild(revoke);await loadGroupJoinRequests(chatId,data);}
 }
 async function loadGroupJoinRequests(chatId,data){
   const root=$("#group-join-requests");if(!root||(data.admins||[data.createdBy]).indexOf(currentUser.uid)<0)return;
@@ -708,12 +725,17 @@ async function openGroupInfo(chatId,data){
   $("#group-rename-input").value=data.name||"";
   $("#group-description-input").value=data.description||"";
   $("#group-announcements-only").checked=!!data.announcementsOnly;
+  $("#group-members-add-toggle").checked=data.allowMembersToAdd!==false;
+  $("#group-members-edit-toggle").checked=!!data.allowMembersEditInfo;
+  const canEditGroup=admins.includes(currentUser.uid);
+  $("#group-members-add-toggle").disabled=!canEditGroup;$("#group-members-edit-toggle").disabled=!canEditGroup;
+  loadGroupMutePreference(chatId);
   $("#group-photo-input").value="";
   $("#group-save-settings-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
   $("#group-rename-btn").classList.add("hidden");
 
-  $("#group-add-input").disabled=false;
-  $("#group-add-btn").classList.remove("hidden");
+  $("#group-add-input").disabled=data.allowMembersToAdd===false&&!admins.includes(currentUser.uid);
+  $("#group-add-btn").classList.toggle("hidden",data.allowMembersToAdd===false&&!admins.includes(currentUser.uid));
   $("#group-add-input").placeholder=admins.includes(currentUser.uid)?"Search people to add by name or @username":"As a member, you can also invite people";
   $("#group-member-list").innerHTML="";
   members.forEach(uid=>{
@@ -736,13 +758,13 @@ async function saveGroupSettings(){
   if(!groupInfoContext)return;
   const {chatId,data}=groupInfoContext,admins=data.admins||[data.createdBy];
   if(!admins.includes(currentUser.uid))return;
-  const name=$("#group-rename-input").value.trim(),description=$("#group-description-input").value.trim(),announcementsOnly=$("#group-announcements-only").checked,file=$("#group-photo-input").files[0];
+  const name=$("#group-rename-input").value.trim(),description=$("#group-description-input").value.trim(),announcementsOnly=$("#group-announcements-only").checked,allowMembersToAdd=$("#group-members-add-toggle").checked,allowMembersEditInfo=$("#group-members-edit-toggle").checked,file=$("#group-photo-input").files[0];
   if(!name){$("#group-info-feedback").textContent="Group name is required.";return;}
   try{
-    const patch={name,description,announcementsOnly,updatedAt:serverTimestamp()};
+    const patch={name,description,announcementsOnly,allowMembersToAdd,allowMembersEditInfo,updatedAt:serverTimestamp()};
     if(file)patch.groupPhoto=await compressImage(file,240000);
     await updateDoc(doc(db,"chats",chatId),patch);
-    const updated={...data,name,description,announcementsOnly,...(patch.groupPhoto?{groupPhoto:patch.groupPhoto}:{})};
+    const updated={...data,name,description,announcementsOnly,allowMembersToAdd,allowMembersEditInfo,...(patch.groupPhoto?{groupPhoto:patch.groupPhoto}:{})};
     groupInfoContext.data=updated;
     toast("Group settings saved.");
     $("#group-info-dialog").close();
@@ -816,9 +838,10 @@ function renderSelectedGroupPeople(){
 }
 async function addGroupMembers(){
   if(!groupInfoContext||!groupMemberSelections.size)return;const {chatId,data}=groupInfoContext;
-  if(!(data.members||[]).includes(currentUser.uid))return;
+  if(!(data.members||[]).includes(currentUser.uid)||data.allowMembersToAdd===false)return;
   try{
-    const members=[...(data.members||[])],memberNames={...(data.memberNames||{})};
+    const freshSnap=await getDoc(doc(db,"chats",chatId)),freshData=freshSnap.data()||{};if(freshData.allowMembersToAdd===false&&!((freshData.admins||[freshData.createdBy]).includes(currentUser.uid)))throw new Error("Only admins can add members right now.");
+    const members=[...(freshData.members||[])],memberNames={...(freshData.memberNames||{})};
     groupMemberSelections.forEach((p,uid)=>{if(!members.includes(uid)){members.push(uid);memberNames[uid]=p.displayName||p.handle||"Member";}});
     if(members.length>100)throw new Error("Groups can have up to 100 members.");
     await updateDoc(doc(db,"chats",chatId),{members,memberNames,updatedAt:serverTimestamp()});
@@ -880,6 +903,7 @@ $("#group-rename-btn").addEventListener("click",saveGroupName);
 $("#group-save-settings-btn").addEventListener("click",saveGroupSettings);
 $("#group-add-btn").addEventListener("click",addGroupMembers);
 $("#group-add-input").addEventListener("input",()=>{clearTimeout(groupSearchTimer);groupSearchTimer=setTimeout(()=>searchGroupPeople($("#group-add-input").value),220);});
+$("#group-mute-toggle").addEventListener("click",async()=>{try{const snap=await getDoc(doc(db,"users",currentUser.uid,"chatPrefs",groupInfoContext.chatId));await saveGroupMutePreference(groupInfoContext.chatId,!(snap.exists()&&snap.data().muted===true));}catch(e){$("#group-info-feedback").textContent=e.message;}});
 $("#group-leave-btn").addEventListener("click",leaveGroup);
 $("#search-input").addEventListener("input",e=>{
   const term=e.target.value.trim().toLowerCase();
