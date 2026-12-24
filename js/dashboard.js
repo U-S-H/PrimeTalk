@@ -743,11 +743,11 @@ async function openGroupInfo(chatId,data){
   members.forEach(uid=>{
     const row=document.createElement("div");row.className="group-member-row";
     const name=document.createElement("span");name.textContent=(data.memberNames||{})[uid]||"Member";
-    const role=document.createElement("small");role.textContent=admins.includes(uid)?"Admin":uid===currentUser.uid?"You":"Member";
+    const role=document.createElement("small");role.textContent=uid===(data.groupOwnerUid||data.createdBy)?"Owner":admins.includes(uid)?"Admin":uid===currentUser.uid?"You":"Member";
     row.append(name,role);
     if(admins.includes(currentUser.uid)&&uid!==currentUser.uid){
       const toggle=document.createElement("button");toggle.type="button";toggle.textContent=admins.includes(uid)?"Remove admin":"Make admin";toggle.addEventListener("click",()=>toggleGroupAdmin(uid));row.appendChild(toggle);
-      const transfer=document.createElement("button");transfer.type="button";transfer.textContent="Make owner";transfer.addEventListener("click",()=>transferGroupOwnership(uid));row.appendChild(transfer);
+      if(currentUser.uid===(data.groupOwnerUid||data.createdBy)){const transfer=document.createElement("button");transfer.type="button";transfer.textContent="Make owner";transfer.addEventListener("click",()=>transferGroupOwnership(uid));row.appendChild(transfer);}
       const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.addEventListener("click",()=>removeGroupMember(uid));row.appendChild(remove);
     }
     $("#group-member-list").appendChild(row);
@@ -776,14 +776,14 @@ async function saveGroupSettings(){
 async function toggleGroupAdmin(uid){
   if(!groupInfoContext)return;
   const {chatId,data}=groupInfoContext,admins=[...(data.admins||[data.createdBy])];
-  if(!admins.includes(currentUser.uid)||uid===data.createdBy)return;
+  if(!admins.includes(currentUser.uid)||uid===(data.groupOwnerUid||data.createdBy))return;
   const next=admins.includes(uid)?admins.filter(x=>x!==uid):[...admins,uid];
   try{await updateDoc(doc(db,"chats",chatId),{admins:next,updatedAt:serverTimestamp()});toast(next.includes(uid)?"Member promoted to admin.":"Admin role removed.");await openGroupInfo(chatId,{...data,admins:next});}
   catch(e){$("#group-info-feedback").textContent=e.message;}
 }
 async function transferGroupOwnership(uid){
   if(!groupInfoContext)return;const {chatId,data}=groupInfoContext,admins=[...(data.admins||[data.createdBy])];
-  if(!admins.includes(currentUser.uid)||!(data.members||[]).includes(uid))return;
+  if(currentUser.uid!==(data.groupOwnerUid||data.createdBy)||!(data.members||[]).includes(uid))return;
   if(!confirm("Make this member the group owner? You will remain an admin."))return;
   try{if(!admins.includes(uid))admins.push(uid);await updateDoc(doc(db,"chats",chatId),{admins,groupOwnerUid:uid,updatedAt:serverTimestamp()});toast("Group owner updated.");await openGroupInfo(chatId,{...data,admins,groupOwnerUid:uid});}
   catch(e){$("#group-info-feedback").textContent=e.message;}
