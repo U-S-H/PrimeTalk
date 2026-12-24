@@ -149,11 +149,12 @@ service cloud.firestore {
             && request.resource.data.admins == resource.data.admins)
           || (resource.data.isGroup == true
             && request.auth.uid in (resource.data.admins == null ? [resource.data.createdBy] : resource.data.admins)
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','memberNames','admins','name','description','groupPhoto','announcementsOnly','updatedAt'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members','memberNames','admins','name','description','groupPhoto','announcementsOnly','inviteCode','updatedAt'])
             && (request.resource.data.admins == null || (request.resource.data.admins is list && request.resource.data.admins.hasOnly(request.resource.data.members) && resource.data.createdBy in request.resource.data.admins))
             && (!('description' in request.resource.data) || request.resource.data.description is string && request.resource.data.description.size() <= 300)
             && (!('groupPhoto' in request.resource.data) || request.resource.data.groupPhoto is string && request.resource.data.groupPhoto.size() <= 330000)
             && (!('announcementsOnly' in request.resource.data) || request.resource.data.announcementsOnly is bool)
+            && (!('inviteCode' in request.resource.data) || request.resource.data.inviteCode is string && request.resource.data.inviteCode.size() <= 64)
             && request.resource.data.members is list
             && request.resource.data.members.size() >= 1
             && request.resource.data.members.size() <= 100)
@@ -167,6 +168,27 @@ service cloud.firestore {
         );
       allow delete: if false;
 
+
+      match /joinRequests/{requestUid} {
+        allow create: if signedIn() && request.auth.uid == requestUid
+          && get(/databases/$(database)/documents/chats/$(chatId)).data.isGroup == true
+          && get(/databases/$(database)/documents/chats/$(chatId)).data.inviteCode is string
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() <= 60;
+        allow read: if signedIn() && (request.auth.uid == requestUid
+          || request.auth.uid in (get(/databases/$(database)/documents/chats/$(chatId)).data.admins == null
+            ? [get(/databases/$(database)/documents/chats/$(chatId)).data.createdBy]
+            : get(/databases/$(database)/documents/chats/$(chatId)).data.admins));
+        allow update: if signedIn()
+          && request.auth.uid in (get(/databases/$(database)/documents/chats/$(chatId)).data.admins == null
+            ? [get(/databases/$(database)/documents/chats/$(chatId)).data.createdBy]
+            : get(/databases/$(database)/documents/chats/$(chatId)).data.admins)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedAt'])
+          && request.resource.data.status in ['approved','declined'];
+        allow delete: if false;
+      }
 
       match /calls/{callId} {
         allow read: if isChatMember(chatId) && directChatAllowed(get(/databases/$(database)/documents/chats/$(chatId)).data);
