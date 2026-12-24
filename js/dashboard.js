@@ -503,7 +503,7 @@ async function openChat(chatId, data, fromPop = false) {
     }catch(err){toast("Message not sent: "+err.message);input.value=text;}
   });
 }
-function showMessageMenu(messageId,message,sender,chatId) {
+async function showMessageMenu(messageId,message,sender,chatId) {
   document.querySelector(".message-context-menu")?.remove();
   document.querySelectorAll(".message.context-active").forEach(node=>node.classList.remove("context-active"));
   const messageNode=[...document.querySelectorAll("#messages .message")].find(node=>node.dataset.messageId===messageId);
