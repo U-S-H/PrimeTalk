@@ -648,7 +648,12 @@ async function openGroupInfo(chatId,data){
   $("#group-info-title").textContent=data.name||"Group";
   $("#group-info-summary").textContent=members.length+" members · "+(admins.includes(currentUser.uid)?"You are an admin":"Group member");
   $("#group-rename-input").value=data.name||"";
-  $("#group-rename-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
+  $("#group-description-input").value=data.description||"";
+  $("#group-announcements-only").checked=!!data.announcementsOnly;
+  $("#group-photo-input").value="";
+  $("#group-save-settings-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
+  $("#group-rename-btn").classList.add("hidden");
+  $("#group-invite-code").textContent=data.inviteCode?"Invite code: "+data.inviteCode:"";
   $("#group-add-input").disabled=!admins.includes(currentUser.uid);
   $("#group-add-btn").classList.toggle("hidden",!admins.includes(currentUser.uid));
   $("#group-member-list").innerHTML="";
@@ -658,12 +663,38 @@ async function openGroupInfo(chatId,data){
     const role=document.createElement("small");role.textContent=admins.includes(uid)?"Admin":uid===currentUser.uid?"You":"Member";
     row.append(name,role);
     if(admins.includes(currentUser.uid)&&uid!==currentUser.uid){
+      const toggle=document.createElement("button");toggle.type="button";toggle.textContent=admins.includes(uid)?"Remove admin":"Make admin";toggle.addEventListener("click",()=>toggleGroupAdmin(uid));row.appendChild(toggle);
       const remove=document.createElement("button");remove.type="button";remove.textContent="Remove";remove.addEventListener("click",()=>removeGroupMember(uid));row.appendChild(remove);
     }
     $("#group-member-list").appendChild(row);
   });
   $("#group-info-feedback").textContent="";
   $("#group-info-dialog").showModal();
+}
+async function saveGroupSettings(){
+  if(!groupInfoContext)return;
+  const {chatId,data}=groupInfoContext,admins=data.admins||[data.createdBy];
+  if(!admins.includes(currentUser.uid))return;
+  const name=$("#group-rename-input").value.trim(),description=$("#group-description-input").value.trim(),announcementsOnly=$("#group-announcements-only").checked,file=$("#group-photo-input").files[0];
+  if(!name){$("#group-info-feedback").textContent="Group name is required.";return;}
+  try{
+    const patch={name,description,announcementsOnly,updatedAt:serverTimestamp()};
+    if(file)patch.groupPhoto=await compressImage(file,240000);
+    await updateDoc(doc(db,"chats",chatId),patch);
+    const updated={...data,name,description,announcementsOnly,...(patch.groupPhoto?{groupPhoto:patch.groupPhoto}:{})};
+    groupInfoContext.data=updated;
+    toast("Group settings saved.");
+    $("#group-info-dialog").close();
+    await openChat(chatId,updated);
+  }catch(e){$("#group-info-feedback").textContent=e.message;}
+}
+async function toggleGroupAdmin(uid){
+  if(!groupInfoContext)return;
+  const {chatId,data}=groupInfoContext,admins=[...(data.admins||[data.createdBy])];
+  if(!admins.includes(currentUser.uid)||uid===data.createdBy)return;
+  const next=admins.includes(uid)?admins.filter(x=>x!==uid):[...admins,uid];
+  try{await updateDoc(doc(db,"chats",chatId),{admins:next,updatedAt:serverTimestamp()});toast(next.includes(uid)?"Member promoted to admin.":"Admin role removed.");await openGroupInfo(chatId,{...data,admins:next});}
+  catch(e){$("#group-info-feedback").textContent=e.message;}
 }
 async function saveGroupName(){
   if(!groupInfoContext)return;const {chatId,data}=groupInfoContext;
@@ -778,6 +809,7 @@ $("#new-group-btn").addEventListener("click",()=>$("#group-dialog").showModal())
 $("#create-group-btn").addEventListener("click",createGroup);
 $("#close-group-info").addEventListener("click",()=>$("#group-info-dialog").close());
 $("#group-rename-btn").addEventListener("click",saveGroupName);
+$("#group-save-settings-btn").addEventListener("click",saveGroupSettings);
 $("#group-add-btn").addEventListener("click",addGroupMembers);
 $("#group-add-input").addEventListener("input",()=>{clearTimeout(groupSearchTimer);groupSearchTimer=setTimeout(()=>searchGroupPeople($("#group-add-input").value),220);});
 $("#group-leave-btn").addEventListener("click",leaveGroup);
