@@ -663,7 +663,7 @@ function makeGroupInviteCode(){const bytes=new Uint8Array(16);crypto.getRandomVa
 function groupInviteUrl(chatId,code){const url=new URL(location.href);url.search="";url.hash="";url.searchParams.set("joinGroup",chatId);url.searchParams.set("invite",code);return url.toString();}
 async function ensureGroupInvite(chatId,data){
   if(data.inviteCode)return data.inviteCode;
-  const code=makeGroupInviteCode();await updateDoc(doc(db,"chats",chatId),{inviteCode:code,updatedAt:serverTimestamp()});return code;
+  const code=makeGroupInviteCode();await updateDoc(doc(db,"chats",chatId),{inviteCode:code,updatedAt:serverTimestamp()});await setDoc(doc(db,"groupInvites",code),{chatId,inviteCode:code,active:true,createdBy:currentUser.uid,createdAt:serverTimestamp()});return code;
 }
 async function renderGroupInvite(chatId,data){
   const root=$("#group-invite-panel");if(!root)return;
@@ -693,8 +693,7 @@ async function loadGroupJoinRequests(chatId,data){
 async function handleGroupInviteLink(){
   const params=new URLSearchParams(location.search),chatId=params.get("joinGroup"),code=params.get("invite");
   if(!chatId||!code)return;
-  try{const snap=await getDoc(doc(db,"chats",chatId));if(!snap.exists()||snap.data().isGroup!==true||snap.data().inviteCode!==code)throw new Error("This group invite link is invalid or expired.");
-    const group=snap.data();if((group.members||[]).includes(currentUser.uid)){toast("You are already in this group.");return;}
+  try{const inviteSnap=await getDoc(doc(db,"groupInvites",code));if(!inviteSnap.exists()||inviteSnap.data().active!==true||inviteSnap.data().chatId!==chatId)throw new Error("This group invite link is invalid or expired.");
     await setDoc(doc(db,"chats",chatId,"joinRequests",currentUser.uid),{uid:currentUser.uid,displayName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",inviteCode:code,status:"pending",createdAt:serverTimestamp()},{merge:true});
     toast("Join request sent. An admin must approve it.");history.replaceState(history.state,"",location.pathname);
   }catch(e){toast(e.message||"Could not request group access.");}
