@@ -643,6 +643,48 @@ async function acceptRequest(requestId, fromUid) {
   }catch(err){toast("Could not accept request: "+err.message);}
 }
 
+
+function makeGroupInviteCode(){const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);return [...bytes].map(x=>x.toString(16).padStart(2,"0")).join("");}
+function groupInviteUrl(chatId,code){const url=new URL(location.href);url.search="";url.hash="";url.searchParams.set("joinGroup",chatId);url.searchParams.set("invite",code);return url.toString();}
+async function ensureGroupInvite(chatId,data){
+  if(data.inviteCode)return data.inviteCode;
+  const code=makeGroupInviteCode();await updateDoc(doc(db,"chats",chatId),{inviteCode:code,updatedAt:serverTimestamp()});return code;
+}
+async function renderGroupInvite(chatId,data){
+  const root=$("#group-invite-panel");if(!root)return;
+  root.innerHTML="<p class='modal-copy'>Create a private invite link or QR code. People who open it can request to join; an admin must approve.</p><button type='button' class='new-btn wide' id='make-group-invite'>Generate invite link & QR</button><div id='group-invite-output'></div><div class='group-join-requests' id='group-join-requests'></div>";
+  const admin=(data.admins||[data.createdBy]).includes(currentUser.uid);
+  if(!admin){root.querySelector("p").textContent="Only group admins can generate invite links and review join requests.";root.querySelector("#make-group-invite").classList.add("hidden");return;}
+  root.querySelector("#make-group-invite").addEventListener("click",async()=>{
+    const button=$("#make-group-invite");button.disabled=true;
+    try{const code=await ensureGroupInvite(chatId,data),url=groupInviteUrl(chatId,code),out=$("#group-invite-output");out.innerHTML="";
+      const link=document.createElement("input");link.readOnly=true;link.value=url;link.className="group-invite-link";
+      const copy=document.createElement("button");copy.type="button";copy.className="new-btn wide";copy.textContent="Copy invite link";copy.onclick=async()=>{try{await navigator.clipboard.writeText(url);toast("Invite link copied.");}catch{link.select();toast("Select and copy the invite link.");}};
+      const qr=document.createElement("img");qr.alt="Group invite QR code";qr.className="group-invite-qr";qr.src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data="+encodeURIComponent(url);
+      out.append(link,copy,qr);
+      await loadGroupJoinRequests(chatId,data);
+    }catch(e){$("#group-info-feedback").textContent=e.message;}finally{button.disabled=false;}
+  });
+  if(data.inviteCode) {const out=$("#group-invite-output"),url=groupInviteUrl(chatId,data.inviteCode),link=document.createElement("input");link.readOnly=true;link.value=url;link.className="group-invite-link";const copy=document.createElement("button");copy.type="button";copy.className="new-btn wide";copy.textContent="Copy invite link";copy.onclick=()=>navigator.clipboard.writeText(url).then(()=>toast("Invite link copied."),()=>toast("Clipboard unavailable."));const qr=document.createElement("img");qr.alt="Group invite QR code";qr.className="group-invite-qr";qr.src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data="+encodeURIComponent(url);out.append(link,copy,qr);await loadGroupJoinRequests(chatId,data);}
+}
+async function loadGroupJoinRequests(chatId,data){
+  const root=$("#group-join-requests");if(!root||(data.admins||[data.createdBy]).indexOf(currentUser.uid)<0)return;
+  root.innerHTML="<strong>Join requests</strong>";
+  try{const snap=await getDocs(query(collection(db,"chats",chatId,"joinRequests"),where("status","==","pending"),limit(30)));
+    if(snap.empty){root.insertAdjacentHTML("beforeend","<small>No pending requests.</small>");return;}
+    snap.forEach(item=>{const req=item.data(),row=document.createElement("div");row.className="group-join-request";const label=document.createElement("span");label.textContent=req.displayName||"PrimeTalk member";const approve=document.createElement("button");approve.type="button";approve.textContent="Approve";approve.onclick=async()=>{try{const fresh=await getDoc(doc(db,"chats",chatId));const group=fresh.data(),members=[...(group.members||[])];if(!members.includes(req.uid)){if(members.length>=100)throw new Error("Group is full.");members.push(req.uid);}await updateDoc(doc(db,"chats",chatId),{members,memberNames:{...(group.memberNames||{}),[req.uid]:req.displayName||"Member"},updatedAt:serverTimestamp()});await updateDoc(doc(db,"chats",chatId,"joinRequests",item.id),{status:"approved",reviewedAt:serverTimestamp()});row.remove();toast("Join request approved.");}catch(e){toast(e.message);}};const reject=document.createElement("button");reject.type="button";reject.textContent="Decline";reject.onclick=async()=>{try{await updateDoc(doc(db,"chats",chatId,"joinRequests",item.id),{status:"declined",reviewedAt:serverTimestamp()});row.remove();}catch(e){toast(e.message);}};row.append(label,approve,reject);root.appendChild(row);});
+  }catch(e){root.append("Could not load requests: "+e.message);}
+}
+async function handleGroupInviteLink(){
+  const params=new URLSearchParams(location.search),chatId=params.get("joinGroup"),code=params.get("invite");
+  if(!chatId||!code)return;
+  try{const snap=await getDoc(doc(db,"chats",chatId));if(!snap.exists()||snap.data().isGroup!==true||snap.data().inviteCode!==code)throw new Error("This group invite link is invalid or expired.");
+    const group=snap.data();if((group.members||[]).includes(currentUser.uid)){toast("You are already in this group.");return;}
+    await setDoc(doc(db,"chats",chatId,"joinRequests",currentUser.uid),{uid:currentUser.uid,displayName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",status:"pending",createdAt:serverTimestamp()},{merge:true});
+    toast("Join request sent. An admin must approve it.");history.replaceState(history.state,"",location.pathname);
+  }catch(e){toast(e.message||"Could not request group access.");}
+}
+
 let groupInfoContext=null;
 async function openGroupInfo(chatId,data){
   groupInfoContext={chatId,data};groupMemberSelections.clear();renderSelectedGroupPeople();$("#group-add-input").value="";$("#group-add-results").innerHTML="";
@@ -671,6 +713,7 @@ async function openGroupInfo(chatId,data){
     }
     $("#group-member-list").appendChild(row);
   });
+  renderGroupInvite(chatId,data);
   $("#group-info-feedback").textContent="";
   $("#group-info-dialog").showModal();
 }
@@ -841,6 +884,7 @@ onAuthStateChanged(auth,async user=>{
     await setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true});
     window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
     initCallFeatures(rtdb,user);
+    await handleGroupInviteLink();
     initAppBackNavigation();
     showView("chats");
     setTimeout(()=>document.body.classList.add("app-ready"),420);
