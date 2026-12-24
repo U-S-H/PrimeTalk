@@ -36,15 +36,31 @@ function closeActiveChat() {
 function initAppBackNavigation() {
   if (appHistoryReady) return;
   appHistoryReady = true;
-  history.replaceState({ primetalkApp: true }, "", location.href);
-  history.pushState({ primetalkApp: true }, "", location.href);
-  window.addEventListener("popstate", () => {
-    if (activeChatId) closeActiveChat();
-    history.pushState({ primetalkApp: true }, "", location.href);
+  history.replaceState({ primetalkApp: true, view: "chats" }, "", location.href);
+  history.pushState({ primetalkApp: true, view: "chats", guard: true }, "", location.href);
+  window.addEventListener("popstate", event => {
+    const state = event.state || {};
+    if (state.guard || !state.view) {
+      closeActiveChat();
+      showView("chats", true);
+      history.pushState({ primetalkApp: true, view: "chats", guard: true }, "", location.href);
+      return;
+    }
+    if (state.chatId) {
+      const chat = chatCache.find(item => item.id === state.chatId);
+      if (chat) openChat(chat.id, chat, true);
+      else { closeActiveChat(); showView(state.view || "chats", true); }
+      return;
+    }
+    closeActiveChat();
+    showView(state.view, true);
   });
 }
 function stopActiveListeners() { if (stopList) stopList(); stopList = null; }
-function showView(view) {
+function showView(view, fromPop = false) {
+  if (!fromPop && appHistoryReady && view !== activeView) {
+    history.pushState({ primetalkApp: true, view }, "", location.href);
+  }
   activeView = view;
   document.querySelector(".app-shell")?.classList.remove("chat-open");
   document.querySelectorAll(".nav-item,.mobile-nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
@@ -139,8 +155,8 @@ async function openDirectChat(otherUid, otherName, otherPhoto) {
   }
   await openChat(chatId,{id:chatId,isGroup:false,members,memberNames:{[otherUid]:otherName}});
 }
-async function openChat(chatId, data) {
-  if (activeChatId !== chatId) history.pushState({ primetalkChat: chatId }, "", location.href);
+async function openChat(chatId, data, fromPop = false) {
+  if (!fromPop && activeChatId !== chatId) history.pushState({ primetalkApp: true, view: activeView, chatId }, "", location.href);
   activeChatId=chatId;
   document.querySelector(".app-shell")?.classList.add("chat-open");
   updateDoc(doc(db,"chats",chatId),{["lastRead."+currentUser.uid]:serverTimestamp()}).catch(err=>console.warn("Read receipt update failed:",err));
