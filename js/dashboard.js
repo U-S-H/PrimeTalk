@@ -19,6 +19,35 @@ const list = $("#items-list"), chatPanel = $("#chat-panel"), toastEl = $("#toast
 let currentUser = null, myProfile = null, activeView = "chats", activeChatId = null;
 let stopList = null, stopMessages = null, stopChatMeta = null, stopPresence = null, toastTimer = null, chatCache = [], typingTimer = null, recorder = null, audioChunks = [];
 
+// Register auth immediately so later UI setup errors cannot strand the startup loader.
+onAuthStateChanged(auth,async user=>{
+  startupAuthResolved=true;clearTimeout(startupFailsafe);
+  if(!user){window.location.href="./";return;}
+  currentUser=user;
+  initAppBackNavigation();
+  showView("chats");
+  requestAnimationFrame(()=>document.body.classList.add("app-ready"));
+  try{
+    const profileRef=doc(db,"publicProfiles",user.uid);
+    let profileSnap=await withStartupTimeout(getDoc(profileRef),12000,"Profile loading");
+    if(!profileSnap.exists()){
+      const base=(user.displayName||"member").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,14)||"member";
+      const handle=base+user.uid.slice(-5).toLowerCase();
+      await withStartupTimeout(setDoc(profileRef,{uid:user.uid,displayName:user.displayName||"PrimeTalk member",handle,photoURL:"",bio:"",createdAt:serverTimestamp()}),10000,"Profile setup");
+      profileSnap=await withStartupTimeout(getDoc(profileRef),10000,"Profile refresh");
+    }
+    myProfile=profileSnap.data();profileCache.set(user.uid,myProfile);
+    $("#my-name").textContent=myProfile.displayName||"PrimeTalk member";
+    $("#my-handle").textContent="@"+myProfile.handle;
+    $("#my-avatar").textContent=initials(myProfile.displayName);
+    if(myProfile.photoURL){$("#my-avatar").style.backgroundImage="url("+JSON.stringify(myProfile.photoURL)+")";$("#my-avatar").style.backgroundSize="cover";$("#my-avatar").textContent="";}
+    setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true}).catch(err=>console.warn("PrimeTalk presence sync:",err));
+    window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
+    initCallFeatures(rtdb,user);
+    await withStartupTimeout(handleGroupInviteLink(),7000,"Group invite check");
+  }catch(err){console.error("PrimeTalk profile setup issue:",err);toast("Some profile data could not load. Check your connection and refresh.");}
+},error=>{startupAuthResolved=true;clearTimeout(startupFailsafe);console.error("PrimeTalk auth observer failed:",error);const note=$("#app-loader .loader-status");if(note)note.textContent="Sign-in service unavailable. Check your connection.";document.body.classList.add("app-ready");showEmpty("PrimeTalk could not verify your sign-in session. Please return to sign in and try again.");});
+
 function toast(message) {
   toastEl.textContent = message; toastEl.classList.add("show");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2800);
@@ -915,30 +944,4 @@ $("#search-input").addEventListener("input",e=>{
   document.querySelectorAll(".person-row").forEach(row=>row.classList.toggle("hidden",!row.textContent.toLowerCase().includes(term)));
 });
 
-onAuthStateChanged(auth,async user=>{
-  startupAuthResolved=true;clearTimeout(startupFailsafe);
-  if(!user){window.location.href="./";return;}
-  currentUser=user;
-  initAppBackNavigation();
-  showView("chats");
-  requestAnimationFrame(()=>document.body.classList.add("app-ready"));
-  try{
-    const profileRef=doc(db,"publicProfiles",user.uid);
-    let profileSnap=await withStartupTimeout(getDoc(profileRef),12000,"Profile loading");
-    if(!profileSnap.exists()){
-      const base=(user.displayName||"member").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,14)||"member";
-      const handle=base+user.uid.slice(-5).toLowerCase();
-      await withStartupTimeout(setDoc(profileRef,{uid:user.uid,displayName:user.displayName||"PrimeTalk member",handle,photoURL:"",bio:"",createdAt:serverTimestamp()}),10000,"Profile setup");
-      profileSnap=await withStartupTimeout(getDoc(profileRef),10000,"Profile refresh");
-    }
-    myProfile=profileSnap.data();profileCache.set(user.uid,myProfile);
-    $("#my-name").textContent=myProfile.displayName||"PrimeTalk member";
-    $("#my-handle").textContent="@"+myProfile.handle;
-    $("#my-avatar").textContent=initials(myProfile.displayName);
-    if(myProfile.photoURL){$("#my-avatar").style.backgroundImage="url("+JSON.stringify(myProfile.photoURL)+")";$("#my-avatar").style.backgroundSize="cover";$("#my-avatar").textContent="";}
-    setDoc(doc(db,"presence",user.uid),{uid:user.uid,state:"online",lastSeen:serverTimestamp()},{merge:true}).catch(err=>console.warn("PrimeTalk presence sync:",err));
-    window.addEventListener("beforeunload",()=>{setDoc(doc(db,"presence",user.uid),{state:"offline",lastSeen:serverTimestamp()},{merge:true}).catch(()=>{});});
-    initCallFeatures(rtdb,user);
-    await withStartupTimeout(handleGroupInviteLink(),7000,"Group invite check");
-  }catch(err){console.error("PrimeTalk profile setup issue:",err);toast("Some profile data could not load. Check your connection and refresh.");}
-},error=>{startupAuthResolved=true;clearTimeout(startupFailsafe);console.error("PrimeTalk auth observer failed:",error);const note=$("#app-loader .loader-status");if(note)note.textContent="Sign-in service unavailable. Check your connection.";document.body.classList.add("app-ready");showEmpty("PrimeTalk could not verify your sign-in session. Please return to sign in and try again.");});
+
