@@ -505,3 +505,5 @@ body{
  .app-shell.status-open .items-list{padding:0 6px}
  .mobile-bottom-nav{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
+
+.status-delete-btn{align-self:stretch;min-height:42px;border:1px solid #9c3b54;border-radius:12px;background:#3a1724;color:#ffb2c0;font-weight:700;font-size:12px}
