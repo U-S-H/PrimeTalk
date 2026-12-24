@@ -523,3 +523,5 @@ body{
 #messages .message.heart-pop .message-body{animation:message-heart-pop .48s ease}
 @keyframes message-heart-pop{0%,100%{transform:scale(1)}35%{transform:scale(1.035);box-shadow:0 0 0 2px rgba(255,93,128,.25),0 0 22px rgba(255,65,112,.18)}}
 @media(prefers-reduced-motion:reduce){#messages .message.heart-pop .message-body{animation:none}}
+
+.group-info-card{max-height:88vh;overflow:auto}.group-member-list{display:grid;gap:8px;margin:14px 0}.group-member-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid #ffffff16;border-radius:12px;background:#ffffff06}.group-member-row span{flex:1;font-weight:650}.group-member-row small{color:#9bb3d1}.group-member-row button{border:1px solid #a8445c;background:#361a27;color:#ffb8c6;border-radius:9px;padding:6px 10px}.group-leave-btn{width:100%;padding:12px;border:1px solid #a8445c;border-radius:12px;background:#351824;color:#ffb6c5;font-weight:700}
