@@ -507,3 +507,13 @@ body{
 }
 
 .status-delete-btn{align-self:stretch;min-height:42px;border:1px solid #9c3b54;border-radius:12px;background:#3a1724;color:#ffb2c0;font-weight:700;font-size:12px}
+
+
+/* WhatsApp-like swipe-to-reply interaction */
+#messages .message{transition:transform .18s cubic-bezier(.2,.75,.25,1),background-color .18s;touch-action:pan-y;will-change:transform}
+#messages .message.swiping{transition:none;z-index:2}
+#messages .message.swipe-reply-ready .message-body{outline:1px solid rgba(75,151,255,.55);box-shadow:0 0 0 3px rgba(57,117,231,.10),0 8px 26px rgba(0,0,0,.18)}
+#messages .message.swipe-reply-ready::before{content:"↩";position:absolute;left:-2px;top:50%;transform:translate(-100%,-50%);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#225ed0,#a52e50);color:#fff;font-size:17px;box-shadow:0 0 18px rgba(54,112,255,.28)}
+#messages .message.mine.swipe-reply-ready::before{left:auto;right:-2px;transform:translate(100%,-50%)}
+#messages .message.context-active .message-body{outline:1px solid rgba(89,150,255,.42);box-shadow:0 0 0 3px rgba(52,104,210,.10)}
+@media(prefers-reduced-motion:reduce){#messages .message{transition:none}}
