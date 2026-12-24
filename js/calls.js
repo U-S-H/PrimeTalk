@@ -309,6 +309,8 @@ async function answerCall() {
     });
     startedAt = Date.now();
     incoming = false;
+    callUnsubscribe?.();
+    callUnsubscribe = null;
     enableControls();
     $("answer-call").classList.add("hidden");
     $("end-call").textContent = "End call";
