@@ -638,6 +638,5 @@ body{
 
 /* Clear live presence indicator beside the chat header status */
 #chat-presence{display:inline-flex;align-items:center;gap:7px}
-.presence-status-dot{display:inline-block;width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#64748b}
-.presence-status-dot.is-online{background:#35d58a;box-shadow:0 0 0 2px #35d58a2b,0 0 9px #35d58a;animation:presence-pulse 2s ease-in-out infinite}
-@keyframes presence-pulse{0%,100%{box-shadow:0 0 0 2px #35d58a22,0 0 6px #35d58a88}50%{box-shadow:0 0 0 4px #35d58a18,0 0 12px #35d58acc}}
+.presence-status-dot{display:inline-block;width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#64748b}
+.presence-status-dot.is-online{background:#35d58a;box-shadow:0 0 4px #35d58a88}
