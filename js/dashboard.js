@@ -147,15 +147,16 @@ $("#publish-status-btn").addEventListener("click",async()=>{
   button.disabled=true;feedback.textContent="Sharing your status…";
   try{
     const statusRef=doc(collection(db,"users",currentUser.uid,"statuses"));
-    let mediaURL="",mediaType="";
+    let mediaURL="",mediaType="",mediaPath="";
     if(file){
       mediaType=file.type.startsWith("video/")?"video":"image";
       const ext=(file.name.split(".").pop()|| (mediaType==="video"?"mp4":"jpg")).replace(/[^a-z0-9]/gi,"").slice(0,8);
-      const objectRef=storageRef(storage,"status-media/"+currentUser.uid+"/"+statusRef.id+"."+ext);
+      mediaPath="status-media/"+currentUser.uid+"/"+statusRef.id+"."+ext;
+      const objectRef=storageRef(storage,mediaPath);
       await uploadBytes(objectRef,file,{contentType:file.type});
       mediaURL=await getDownloadURL(objectRef);
     }
-    await setDoc(statusRef,{ownerUid:currentUser.uid,ownerName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",ownerPhotoURL:myProfile?.photoURL||"",text,mediaURL,mediaType,audience,createdAt:serverTimestamp(),expiresAt:Timestamp.fromMillis(Date.now()+86400000),reactions:{}});
+    await setDoc(statusRef,{ownerUid:currentUser.uid,ownerName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",ownerPhotoURL:myProfile?.photoURL||"",text,mediaURL,mediaType,mediaPath,audience,createdAt:serverTimestamp(),expiresAt:Timestamp.fromMillis(Date.now()+86400000),reactions:{}});
     $("#status-compose-dialog").close();toast("Status shared for 24 hours.");watchStatuses();
   }catch(err){feedback.textContent=err.message||"Could not share status.";}
   finally{button.disabled=false;}
@@ -181,6 +182,7 @@ async function openStatusViewer(status,allStatuses){
   }else{
     try{await setDoc(doc(db,"users",status.ownerUid,"statuses",status.id,"views",currentUser.uid),{viewerUid:currentUser.uid,viewerName:myProfile?.displayName||"Friend",viewedAt:serverTimestamp()},{merge:true});}catch(err){console.warn("Could not record status view",err);}
   }
+  const deleteButton=$("#status-delete-btn");deleteButton.classList.toggle("hidden",status.ownerUid!==currentUser.uid);
   const reactions=$("#status-viewer-reactions");reactions.innerHTML="";
   ["❤️","😂","😮","😢","🔥","👍"].forEach(emoji=>{const b=document.createElement("button");b.type="button";b.textContent=emoji;b.setAttribute("aria-label","React "+emoji);b.addEventListener("click",async()=>{try{await updateDoc(doc(db,"users",status.ownerUid,"statuses",status.id),{["reactions."+currentUser.uid]:emoji});status.reactions={...(status.reactions||{}),[currentUser.uid]:emoji};b.classList.add("selected");toast("Reaction sent.");}catch(err){toast(err.message);}});reactions.appendChild(b);});
   const replyForm=$("#status-reply-form");replyForm.classList.toggle("hidden",status.ownerUid===currentUser.uid);
@@ -205,6 +207,17 @@ $("#status-reply-form").addEventListener("submit",async event=>{
     await addDoc(collection(db,"users",activeStatus.ownerUid,"statuses",activeStatus.id,"replies"),{senderUid:currentUser.uid,senderName:myProfile?.displayName||"Friend",recipientUid:activeStatus.ownerUid,text,createdAt:serverTimestamp()});
     field.value="";toast("Private reply sent.");
   }catch(err){toast(err.message);}
+});
+
+$("#status-delete-btn").addEventListener("click",async()=>{
+  if(!activeStatus||activeStatus.ownerUid!==currentUser.uid)return;
+  if(!confirm("Delete this status?"))return;
+  const status=activeStatus;
+  try{
+    if(status.mediaPath)await deleteObject(storageRef(storage,status.mediaPath)).catch(()=>{});
+    await deleteDoc(doc(db,"users",currentUser.uid,"statuses",status.id));
+    $("#status-viewer-dialog").close();toast("Status deleted.");watchStatuses();
+  }catch(err){toast(err.message||"Could not delete status.");}
 });
 $("#close-status-viewer").addEventListener("click",()=>{$("#status-viewer-dialog").close();if(statusReplyUnsub){statusReplyUnsub();statusReplyUnsub=null;}activeStatus=null;});
 $("#status-viewer-dialog").addEventListener("close",()=>{if(statusReplyUnsub){statusReplyUnsub();statusReplyUnsub=null;}activeStatus=null;});
