@@ -52,6 +52,41 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /users/{uid}/statuses/{statusId} {
+      function statusFriend() {
+        return signedIn() && exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid));
+      }
+      allow read: if isSelf(uid) || (statusFriend() && resource.data.audience == 'contacts');
+      allow create: if isSelf(uid)
+        && request.resource.data.ownerUid == uid
+        && request.resource.data.audience in ['contacts', 'private']
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(25, 'h')
+        && request.resource.data.text is string
+        && request.resource.data.text.size() <= 700
+        && request.resource.data.mediaURL is string
+        && request.resource.data.mediaType in ['', 'image', 'video'];
+      allow update: if (isSelf(uid) || statusFriend())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+        && request.resource.data.reactions is map
+        && request.resource.data.reactions.diff(resource.data.reactions).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.reactions[request.auth.uid] in ['❤️','😂','😮','😢','🔥','👍'];
+      allow delete: if isSelf(uid);
+
+      match /replies/{replyId} {
+        allow read: if signedIn()
+          && (request.auth.uid == uid || resource.data.senderUid == request.auth.uid);
+        allow create: if statusFriend()
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.recipientUid == uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500;
+        allow update, delete: if false;
+      }
+    }
+
     match /friendRequests/{requestId} {
       allow create: if signedIn()
         && request.resource.data.fromUid == request.auth.uid
