@@ -1,5 +1,4 @@
-import { auth, db, rtdb, storage } from "./firebase.js";
-import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
+import { auth, db, rtdb } from "./firebase.js";
 import { onAuthStateChanged, signOut, updateProfile } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, setDoc, updateDoc, addDoc,
@@ -92,6 +91,28 @@ function showView(view, fromPop = false) {
   if (view === "statuses") watchStatuses();
 }
 
+
+async function statusFileToDataURL(file){
+  if(file.type.startsWith("image/")){
+    const source=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);});
+    const image=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=source;});
+    const scale=Math.min(1,1280/Math.max(image.width,image.height));
+    const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));
+    canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+    let quality=.78,data=canvas.toDataURL("image/jpeg",quality);
+    while(data.length>650000&&quality>.42){quality-=.08;data=canvas.toDataURL("image/jpeg",quality);}
+    if(data.length>700000)throw new Error("Image is still too large after compression. Choose a smaller photo.");
+    return {dataURL:data,type:"image"};
+  }
+  if(file.type.startsWith("video/")){
+    if(file.size>480000)throw new Error("Without Firebase Storage, videos must be under 480 KB. Please choose a very short, compressed clip.");
+    const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file);});
+    if(data.length>700000)throw new Error("Video is too large for a Firestore status.");
+    return {dataURL:data,type:"video"};
+  }
+  throw new Error("Choose an image or video file.");
+}
+
 let activeStatus = null;
 let statusReplyUnsub = null;
 function statusTime(value){
@@ -119,6 +140,8 @@ async function watchStatuses(){
         return snap.docs.map(d=>({id:d.id,ownerUid:uid,...d.data()}));
       }catch(err){console.warn("Could not load statuses for",uid,err);return [];}
     }));
+    const ownExpired=batches[0].filter(s=>s.expiresAt?.toMillis?.()<=Date.now());
+    await Promise.all(ownExpired.map(s=>deleteDoc(doc(db,"users",currentUser.uid,"statuses",s.id)).catch(()=>{})));
     const statuses=batches.flat().filter(s=>(s.expiresAt?.toMillis?.()||0)>Date.now() || !s.expiresAt)
       .sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
     const root=$("#status-list");if(!root)return;root.innerHTML="";
@@ -143,20 +166,13 @@ $("#publish-status-btn").addEventListener("click",async()=>{
   const feedback=$("#status-compose-feedback"),text=$("#status-text").value.trim(),file=$("#status-media").files[0],audience=$("#status-audience").value,button=$("#publish-status-btn");
   if(!text&&!file){feedback.textContent="Write something or choose a photo/video.";return;}
   if(file&&!/^(image|video)\//.test(file.type)){feedback.textContent="Choose an image or video file.";return;}
-  if(file&&file.size>(file.type.startsWith("video/")?30:8)*1024*1024){feedback.textContent=file.type.startsWith("video/")?"Video must be under 30 MB.":"Photo must be under 8 MB.";return;}
+  if(file&&!/^(image|video)\//.test(file.type)){feedback.textContent="Choose an image or video file.";return;}
   button.disabled=true;feedback.textContent="Sharing your status…";
   try{
     const statusRef=doc(collection(db,"users",currentUser.uid,"statuses"));
-    let mediaURL="",mediaType="",mediaPath="";
-    if(file){
-      mediaType=file.type.startsWith("video/")?"video":"image";
-      const ext=(file.name.split(".").pop()|| (mediaType==="video"?"mp4":"jpg")).replace(/[^a-z0-9]/gi,"").slice(0,8);
-      mediaPath="status-media/"+currentUser.uid+"/"+statusRef.id+"."+ext;
-      const objectRef=storageRef(storage,mediaPath);
-      await uploadBytes(objectRef,file,{contentType:file.type});
-      mediaURL=await getDownloadURL(objectRef);
-    }
-    await setDoc(statusRef,{ownerUid:currentUser.uid,ownerName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",ownerPhotoURL:myProfile?.photoURL||"",text,mediaURL,mediaType,mediaPath,audience,createdAt:serverTimestamp(),expiresAt:Timestamp.fromMillis(Date.now()+86400000),reactions:{}});
+    let mediaURL="",mediaType="";
+    if(file){const media=await statusFileToDataURL(file);mediaURL=media.dataURL;mediaType=media.type;}
+    await setDoc(statusRef,{ownerUid:currentUser.uid,ownerName:myProfile?.displayName||currentUser.displayName||"PrimeTalk member",ownerPhotoURL:myProfile?.photoURL||"",text,mediaURL,mediaType,audience,createdAt:serverTimestamp(),expiresAt:Timestamp.fromMillis(Date.now()+86400000),reactions:{}});
     $("#status-compose-dialog").close();toast("Status shared for 24 hours.");watchStatuses();
   }catch(err){feedback.textContent=err.message||"Could not share status.";}
   finally{button.disabled=false;}
@@ -214,7 +230,6 @@ $("#status-delete-btn").addEventListener("click",async()=>{
   if(!confirm("Delete this status?"))return;
   const status=activeStatus;
   try{
-    if(status.mediaPath)await deleteObject(storageRef(storage,status.mediaPath)).catch(()=>{});
     await deleteDoc(doc(db,"users",currentUser.uid,"statuses",status.id));
     $("#status-viewer-dialog").close();toast("Status deleted.");watchStatuses();
   }catch(err){toast(err.message||"Could not delete status.");}
